@@ -29,6 +29,8 @@ Sections are added as milestones land. Nothing is written in advance.
 - [Part 5 — Shipping it: CI and deployment](#part-5--shipping-it-ci-and-deployment)
 - [Part 6 — Git decisions](#part-6--git-decisions)
 - [Part 7 — The parser (M3)](#part-7--the-parser-m3)
+- [Part 8 — Resampling (M4)](#part-8--resampling-m4)
+- [Part 9 — The body model (M5)](#part-9--the-body-model-m5)
 - [Glossary](#glossary)
 
 ---
@@ -604,6 +606,304 @@ threw" will happily pass when it throws for entirely the wrong reason.
 
 ---
 
+## Part 8 — Resampling (M4)
+
+This stage is where the skew the parser preserved actually gets removed. Every
+marker is evaluated at a shared set of instants, so for the first time the eight
+tracks describe the same moments in time.
+
+### Decision: write the spline by hand
+
+**What it is.** Interpolation is estimating a value between measured samples. A
+*natural cubic spline* fits a separate cubic polynomial to each interval, chosen
+so the curve and its first two derivatives are continuous where the pieces meet,
+and so the curvature is zero at the two outer ends — that last condition is what
+"natural" means, and it exists because a spline through `n` points is otherwise
+underdetermined by two degrees of freedom.
+
+**Why we wrote it ourselves.** Three reasons, in order of weight:
+
+1. The Python reference was written longhand for this exact purpose, so the two
+   can be compared line by line. The fixtures require agreement to six decimal
+   places, and chasing a discrepancy across a library boundary is miserable.
+2. A dependency's boundary behaviour would have to be verified anyway — exactly
+   what it does at a knot, outside the range, with two points. By the time you
+   have written tests for all that, you have done most of the work.
+3. It's about eighty lines and the algorithm is stable and well understood.
+
+**What we didn't choose.** A library. Reasonable in general; not here.
+
+**Where I'd draw the line.** This is *not* an argument for writing everything
+yourself. It applies when the code is small, the specification is exact, and you
+have an independent oracle to check against. Rolling your own date parsing or
+cryptography with the same reasoning would be a serious mistake.
+
+### The algorithm, briefly
+
+Finding the polynomials reduces to solving for the second derivative at each
+knot, and that system is *tridiagonal* — each equation only involves a knot and
+its two neighbours. So instead of a general matrix solve, the **Thomas
+algorithm** does one forward sweep to eliminate below the diagonal and one
+backward sweep to substitute.
+
+That is O(n) rather than O(n³). At this size it hardly matters, but it is the
+reason spline interpolation is cheap enough to re-run live while someone drags a
+parameter slider — which is exactly what the UI will do.
+
+### Decision: trim the grid rather than extrapolate
+
+```ts
+start = Math.max(...marker starts);
+end   = Math.min(...marker ends);
+```
+
+Because the markers start at different times, there is a window at each end
+covered by some markers but not all. We could extend the interpolation past the
+last real sample of a marker — *extrapolation* — and keep those frames.
+
+We don't. Extrapolated points are invented, and invented points at the start of
+the capture would feed the crank-cycle peak detection that everything downstream
+depends on. Losing about one frame at each end is the cheaper mistake.
+
+**The general shape of this:** when a boundary is ambiguous, prefer discarding
+real-but-incomplete data over synthesising data that was never measured. The
+first loses precision; the second loses trustworthiness.
+
+### The test that taught me something
+
+I wrote a test asserting the spline is least accurate at both ends, because the
+natural boundary condition forces zero curvature where the real signal is
+usually curved. It failed — and the implementation was right.
+
+On a sine sampled over `[0, 7]`, `sin''(0)` is exactly zero, so at the left end
+the boundary condition happens to be *true* and there is no error at all. At the
+right end `sin''(7) ≈ -0.66`, the condition is false, and that end carries the
+worst error in the series — around sixty times the interior.
+
+The test now asserts both halves of that, and the comment explains why it
+matters little here: the grid is trimmed to the measured window, and the model
+discards further frames later for the contralateral phase shift, so the affected
+samples never reach the centre-of-mass calculation.
+
+**Worth internalising:** a failing test is a disagreement, not a verdict. The
+question is always *which* of the two is wrong. Here it was my expectation, and
+the corrected test is more informative than the one I set out to write.
+
+### Decision: check against something neither of us wrote
+
+The fixtures prove the TypeScript agrees with the Python reference. That is
+necessary and it is also **circular** — both were written by the same author
+from the same derivation, so a misunderstanding would appear identically in
+both and every test would pass.
+
+So there is one extra test comparing the spline against **scipy's**
+`CubicSpline(bc_type='natural')` on a small irregular dataset, to ten decimal
+places. Scipy is an independent implementation that neither version influenced.
+
+**The principle:** an oracle you derived from the thing you are testing cannot
+find a shared misunderstanding. Somewhere in the chain you want a check whose
+provenance is genuinely independent.
+
+### A small numerical detail with a general lesson
+
+Adding a thousand numbers of magnitude ~2000 in a plain loop accumulates about
+4e-7 of rounding error. The fixtures are compared at 1e-6. The naive mean would
+have *passed* — while sitting right on the edge of its own tolerance, one input
+change away from a mysterious intermittent failure.
+
+`src/model/stats.ts` uses **Neumaier compensated summation** instead: a second
+accumulator tracks the low-order bits each addition discards and folds them back
+at the end, holding the error near a single rounding no matter how many terms
+there are.
+
+**The lesson isn't "use Kahan summation".** It's that a check passing by a
+factor of two is worth as much attention as one that fails. Tolerances that are
+nearly exceeded are where flaky tests come from, and "it passed" is not the same
+as "it is right".
+
+---
+
+## Part 9 — The body model (M5)
+
+This is the milestone where the project stops being data plumbing and starts
+being biomechanics. Input: eight markers down one side of a rider. Output: the
+whole-body centre of mass. Everything in between is inference, and the
+engineering question is how to make that inference **visible** rather than
+hidden inside a number.
+
+Four files:
+
+| File                        | Job                                                     |
+| --------------------------- | ------------------------------------------------------- |
+| `src/model/anthropometry.ts` | The de Leva lookup tables and the shoe-mass correction. |
+| `src/model/findPeaks.ts`     | Measuring the crank cycle.                              |
+| `src/model/bodyModel.ts`     | Eight markers → a whole body, in space, per frame.      |
+| `src/model/com.ts`           | Mass-weighted average of sixteen segments.              |
+
+### Decision: split by what each part *is*, not by what runs together
+
+The Python reference does all of this in one 150-line function, and it is
+perfectly readable that way. I split it into four modules anyway.
+
+**Why.** These four things fail differently and change for different reasons. The
+lookup tables are data with no logic. Peak detection is a general-purpose
+algorithm with nothing cycling-specific about it. The body model is a pile of
+domain assumptions. The mass weighting is three lines of arithmetic. If they
+share a file, a test failure tells you "the model is wrong"; separated, it tells
+you *which* of those four things is wrong. Splitting also let me export the
+segment endpoint table, which the viewer in M7 needs to draw the skeleton — it
+would have stayed a local variable otherwise.
+
+**What I didn't choose.** One `model.ts`. It would work, and if this were a
+throwaway script I'd have done it. The cost only shows up on the second visit.
+
+### The three inferences, and why each one is stated out loud
+
+You cannot see the far side of the rider, their trunk, or their head. Each is
+reconstructed:
+
+1. **The other side of the body** — the measured side, replayed half a crank
+   revolution later and mirrored across the midline.
+2. **The trunk** — subdivided into three using de Leva's proportions and hung
+   off the measured hip at the sacral angle.
+3. **The head** — placed by a linear fit of head pitch against trunk angle from
+   the original study's video.
+
+Each is written into the module docstring in plain language, and each has a test
+asserting the property it claims. The point isn't documentation for its own
+sake. A fitter reading a CoM number needs to know which parts of it are measured
+and which are assumed, and the only reliable way to keep that honest over time
+is to make the assumptions executable.
+
+### Decision: `{ left, right }` instead of the reference's `_r` suffix
+
+The Python names the left side `hp` and the right side `hp_r`. I regrouped them
+as `model.left.hp` and `model.right.hp`.
+
+**Why.** The suffix scheme has no name for the thing you actually care about —
+*which side was measured*. Every piece of code downstream needs to ask that, and
+with the suffix scheme it has to reason about `viewedSide` and then build a
+string. The port carries `model.measuredSide` and groups markers into two
+records, so the question is answered by a field lookup.
+
+The cost is a translation layer in the tests, since the fixtures use the old
+names. That's a single ten-line function, stated once, and I judged it worth it.
+
+### The thing I nearly got wrong: aliasing
+
+Both sides of the body are the same measured signal, read through two windows
+that are `delay` samples apart. Those windows **overlap**. The mirroring step
+then reads the near side and writes the far side.
+
+If the two windows shared memory rather than being copies, those writes would
+land in samples the loop had not read yet. You would get a smooth,
+plausible-looking, wrong rider — the worst failure mode there is, because
+nothing looks broken.
+
+In Python the trap is that slicing gives you a *view*, which is why the reference
+carries an explicit `.copy()`. In TypeScript, `Float64Array.prototype.slice`
+copies and `subarray` views, so writing `slice` is already correct — but "already
+correct" by accident is not the same as correct on purpose. There is a test,
+`leaves the measured side untouched by the mirroring`, which fails if anyone ever
+optimises the copy away.
+
+**The general lesson:** when a transformation reads and writes overlapping
+regions of the same data, the aliasing question is a design decision, not an
+implementation detail. Answer it in a comment and pin it with a test.
+
+### A one-frame difference worth five lines of code
+
+The contralateral delay is `round(mean_peak_spacing / 2)`. That lands exactly on
+`.5` whenever the mean spacing is an even number of frames — and Python rounds
+halves **to the nearest even integer** while JavaScript's `Math.round` rounds
+them **up**. Same input, different answer, one frame apart.
+
+One frame at 200 Hz is 5 ms, which is nothing physically. But it would make the
+port disagree with its reference on some inputs and not others, and a
+discrepancy you cannot reproduce on demand is far more expensive than one you
+can. `roundHalfToEven` is five lines.
+
+**The lesson:** "round" is not one operation. Neither is "sort", "%" on negative
+numbers, or string comparison. When porting between languages, the boring
+built-ins are where silent divergence lives.
+
+### Finding: the reconstructed leg is sideways at the wrong moment
+
+While writing the property tests I found a genuine inconsistency in the model —
+inherited from the 2021 MATLAB, carried into the Python reference, and now
+reproduced faithfully here.
+
+The reconstructed side gets its fore-aft and vertical position from the measured
+side **half a revolution ago**. That is the entire point of the phase shift. But
+its *lateral* position is mirrored from the measured side **right now**, which is
+the opposite phase. The far leg's sideways position belongs to a different part
+of the pedal stroke than the rest of it.
+
+Measured on the fixtures: up to 28 mm of error against a true lateral excursion
+of about 30 mm — so the reconstructed knee's side-to-side motion is close to
+anti-phase. Per-frame lateral centre of mass would move by up to 12 mm (RMS
+7.7 mm) against a signal whose own standard deviation is 7.9 mm.
+
+**What I did: nothing, deliberately.** The golden fixtures are the acceptance
+target for this port. Changing the model *and* porting it in the same step means
+that if the numbers come out wrong you cannot tell which change caused it. So it
+is ported faithfully, pinned with a test that documents it and quantifies it, and
+raised as a separate decision.
+
+**Why it is defensible to leave for now:** the mean lateral CoM moves less than
+0.15 mm, and `com2bb` — the number this tool exists to report — is fore-aft only
+and completely untouched. The frontal-plane knee panel planned for M7 reads the
+measured side only.
+
+**The general lesson, and it's the one I'd most want to say in an interview:**
+when you find a bug in the thing you are porting, resist fixing it in flight.
+Land the port, prove it matches, then fix the bug as its own change with its own
+before/after. Two changes at once is one change you can't verify.
+
+The same reasoning applies to the female centre-of-mass table, where the left
+forearm and hand differ from the right in a symmetric body model. Almost
+certainly a transcription slip — but no fixture covers the female table, so
+"correcting" it would be an unverifiable change to the model's output. It is
+documented in `anthropometry.ts`, pinned by a test, and flagged for a decision.
+
+### Decision: test physics, not just numbers
+
+The fixture tests are exact and they are the acceptance criteria. But they only
+ever say "the same as before". Alongside them are tests that say what must be
+true of *any* centre of mass:
+
+- It lies inside the bounding box of the segment centres — it is a convex
+  combination, so this is not optional. Catches a sign error, a fraction above 1,
+  or masses that don't sum to 1.
+- With no shoes, it does not depend on rider mass at all, because the fractions
+  are relative. This pins the shoe correction as the **only** route by which
+  absolute mass enters the model.
+- Heavier shoes move it toward the feet — by millimetres, not centimetres.
+- It sits between the hip and the shoulder, as it must for a seated rider.
+- Segment lengths are anatomically plausible: thigh 300–550 mm, and so on. This
+  is the cheapest check that the endpoint table is wired up correctly, and unlike
+  the fixtures you can read it without a reference implementation to hand.
+
+**The principle:** fixture tests tell you the code still does what it did.
+Property tests tell you what it does is *possible*. You want both, and only the
+second kind survives a deliberate change to the model.
+
+Two of these caught real things while I was writing them, and one — segment
+lengths — caught a 0.07 mm left/right difference I had assumed would be exactly
+zero. Tracking that down is what surfaced the phase inconsistency above.
+
+### Wiring checks
+
+Every parameter exposed in the UI has a test proving it changes the output:
+sacral angle moves the trunk, breadths widen the body, the sex table changes the
+subdivision but *not* the measured trunk length.
+
+A control that silently does nothing is worse than one that is missing, because
+the user believes they have accounted for something they haven't. These tests
+cost about a line each.
+
+---
+
 ## Glossary
 
 | Term               | What it means here                                                                       |
@@ -627,5 +927,5 @@ threw" will happily pass when it throws for entirely the wrong reason.
 
 ---
 
-_Sections for M4 (resampling), M5 (segment model), M6 (bottom bracket), M7 (UI
-and animation) and M8 (deployment) are added as each lands._
+_Sections for M6 (bottom bracket), M7 (UI and animation) and M8 (deployment) are
+added as each lands._

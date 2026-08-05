@@ -28,3 +28,6 @@ venv/
 Icon?
 Thumbs.db
 Desktop.ini
+
+# Reference docs
+HOWTO.md

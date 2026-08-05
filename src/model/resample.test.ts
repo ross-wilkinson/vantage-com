@@ -5,25 +5,12 @@ import {
   fixtureIndex,
   loadFixture,
   loadPoseSource,
-  type Stats3,
+  summarise,
 } from '../test/fixtures.ts';
 import { MARKERS } from './markers.ts';
 import { DEFAULT_RATE, resample } from './resample.ts';
-import { mean } from './stats.ts';
-import type { Trajectory3 } from './types.ts';
 
 const AXES = ['x', 'y', 'z'] as const;
-
-function summarise(track: Trajectory3): Stats3 {
-  const per = <T>(fn: (values: Float64Array) => T): [T, T, T] =>
-    AXES.map((axis) => fn(track[axis])) as [T, T, T];
-  return {
-    n: track.x.length,
-    mean: per(mean),
-    min: per((v) => Math.min(...v)),
-    max: per((v) => Math.max(...v)),
-  };
-}
 
 describe('resample — against the golden fixtures', () => {
   for (const entry of fixtureIndex()) {
