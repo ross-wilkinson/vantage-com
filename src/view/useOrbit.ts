@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react';
 import {
   clampElevation,
-  DETENTS,
   DETENT_SNAP,
   nearestDetent,
   snapCamera,
@@ -46,8 +45,15 @@ export interface Orbit {
   };
 }
 
-export function useOrbit(initial: Camera = DETENTS[0]!.camera): Orbit {
-  const [camera, setCamera] = useState<Camera>(initial);
+/**
+ * `detents` comes from the capture, not from a constant, because where the
+ * anatomical planes sit depends on which side was filmed — see `detentsFor`.
+ * The home position is the first of them, which is the sagittal view from the
+ * side the camera stood on.
+ */
+export function useOrbit(detents: readonly Detent[]): Orbit {
+  const home = detents[0]!.camera;
+  const [camera, setCamera] = useState<Camera>(home);
   const [dragging, setDragging] = useState(false);
   const from = useRef<{ x: number; y: number; camera: Camera } | undefined>(undefined);
 
@@ -78,17 +84,20 @@ export function useOrbit(initial: Camera = DETENTS[0]!.camera): Orbit {
     });
   }, []);
 
-  const release = useCallback((event: PointerEvent<Element>) => {
-    if (from.current === undefined) return;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    from.current = undefined;
-    setDragging(false);
-    // Snap on release rather than during the drag: a view that jumped out from
-    // under the pointer mid-drag would feel broken rather than helpful.
-    setCamera(snapCamera);
-  }, []);
+  const release = useCallback(
+    (event: PointerEvent<Element>) => {
+      if (from.current === undefined) return;
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+      from.current = undefined;
+      setDragging(false);
+      // Snap on release rather than during the drag: a view that jumped out from
+      // under the pointer mid-drag would feel broken rather than helpful.
+      setCamera((c) => snapCamera(c, detents));
+    },
+    [detents],
+  );
 
   const goTo = useCallback((detent: Detent) => setCamera(detent.camera), []);
 
@@ -98,44 +107,47 @@ export function useOrbit(initial: Camera = DETENTS[0]!.camera): Orbit {
    * pointer. Arrows orbit, shift refines, the number keys jump to the planes,
    * and Home returns to sagittal.
    */
-  const onKeyDown = useCallback((event: KeyboardEvent<Element>) => {
-    const step = event.shiftKey ? FINE_STEP : STEP;
-    const move = (dAzimuth: number, dElevation: number) => {
-      event.preventDefault();
-      setCamera((c) => ({
-        azimuth: c.azimuth + dAzimuth,
-        elevation: clampElevation(c.elevation + dElevation),
-      }));
-    };
-
-    switch (event.key) {
-      case 'ArrowLeft':
-        return move(-step, 0);
-      case 'ArrowRight':
-        return move(step, 0);
-      case 'ArrowUp':
-        return move(0, step);
-      case 'ArrowDown':
-        return move(0, -step);
-      case 'Home':
+  const onKeyDown = useCallback(
+    (event: KeyboardEvent<Element>) => {
+      const step = event.shiftKey ? FINE_STEP : STEP;
+      const move = (dAzimuth: number, dElevation: number) => {
         event.preventDefault();
-        return setCamera(DETENTS[0]!.camera);
-      case '1':
-      case '2':
-      case '3': {
-        const detent = DETENTS[Number(event.key) - 1];
-        if (detent) {
-          event.preventDefault();
-          setCamera(detent.camera);
-        }
-        return;
-      }
-      default:
-        return;
-    }
-  }, []);
+        setCamera((c) => ({
+          azimuth: c.azimuth + dAzimuth,
+          elevation: clampElevation(c.elevation + dElevation),
+        }));
+      };
 
-  const { detent, distance } = nearestDetent(camera);
+      switch (event.key) {
+        case 'ArrowLeft':
+          return move(-step, 0);
+        case 'ArrowRight':
+          return move(step, 0);
+        case 'ArrowUp':
+          return move(0, step);
+        case 'ArrowDown':
+          return move(0, -step);
+        case 'Home':
+          event.preventDefault();
+          return setCamera(home);
+        case '1':
+        case '2':
+        case '3': {
+          const detent = detents[Number(event.key) - 1];
+          if (detent) {
+            event.preventDefault();
+            setCamera(detent.camera);
+          }
+          return;
+        }
+        default:
+          return;
+      }
+    },
+    [detents, home],
+  );
+
+  const { detent, distance } = nearestDetent(camera, detents);
 
   return {
     camera,

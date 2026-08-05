@@ -31,6 +31,15 @@ export interface Finding {
   readonly note?: string;
 }
 
+/** Every crank length a road or track bike is sold with, in millimetres. */
+const STANDARD_CRANKS = [165, 167.5, 170, 172.5, 175, 177.5, 180] as const;
+
+function nearestStandardCrank(fitted: number): number {
+  return STANDARD_CRANKS.reduce((best, length) =>
+    Math.abs(length - fitted) < Math.abs(best - fitted) ? length : best,
+  );
+}
+
 /** Above this fraction of flagged samples, the capture is worth questioning. */
 const FLAGGED_LIMIT = 0.02;
 /** Crank lengths outside this range mean the spindle frame is wrong, not the bike. */
@@ -68,17 +77,27 @@ export function assess(analysis: Analysis): Finding[] {
    * radius somewhere it cannot be.
    */
   const crank = bottomBracket.crankLength;
+  const plausible = crank >= CRANK_MIN && crank <= CRANK_MAX;
+  const nearest = nearestStandardCrank(crank);
   findings.push({
     id: 'crank',
-    level: crank >= CRANK_MIN && crank <= CRANK_MAX ? 'ok' : 'warn',
-    label: 'Fitted crank length',
-    value: `${crank.toFixed(0)} mm`,
-    note:
-      crank >= CRANK_MIN && crank <= CRANK_MAX
-        ? undefined
-        : 'No crank is this length. The pedal spindle offset in the file, or the ' +
-          'foot and heel markers, are probably not what the model assumes — which ' +
-          'would also move the bottom bracket the fore-aft number is measured from.',
+    level: plausible ? 'ok' : 'warn',
+    /*
+     * Reported as the nearest length anyone actually sells, with the raw fit
+     * beside it. Cranks are manufactured in 2.5 mm steps, so a fit of 173.4 mm
+     * is not a 173.4 mm crank — it is a 172.5 mm crank plus about a millimetre
+     * of marker placement and circle fitting. Printing the fit alone invites
+     * the reader to believe a precision the method does not have; printing the
+     * rounded value alone hides how far off it was, which is the part that
+     * says whether to trust the bottom bracket. Both, or neither.
+     */
+    label: 'Crank length',
+    value: plausible ? `${nearest} mm (fitted ${crank.toFixed(1)})` : `${crank.toFixed(1)} mm`,
+    note: plausible
+      ? undefined
+      : 'No crank is this length. The pedal spindle offset in the file, or the ' +
+        'foot and heel markers, are probably not what the model assumes — which ' +
+        'would also move the bottom bracket the fore-aft number is measured from.',
   });
 
   const revolutions = model.peaks.length - 1;

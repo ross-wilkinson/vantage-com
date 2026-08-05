@@ -43,6 +43,17 @@ export interface BodyParams {
    * far forward the whole trunk stack — over 40% of body mass — is placed.
    */
   readonly sacralAngle: number;
+  /**
+   * Correction to the fitted head pitch, degrees. Positive tucks the head
+   * forward and down; negative lifts the gaze.
+   *
+   * The head is the one segment with no marker anywhere near it: its pitch is a
+   * regression on trunk angle, fitted off video of other riders. Eight percent
+   * of body mass, placed by a line of best fit through somebody else. This
+   * offset exists so that assumption can be pushed on and its cost read off,
+   * which is the only honest way to present a number that was never measured.
+   */
+  readonly headTilt: number;
   /** Biacromial (shoulder) breadth, mm. */
   readonly shWidth: number;
   /** Bi-iliac (hip) breadth, mm. */
@@ -63,6 +74,7 @@ export function resolveParams(partial: Partial<BodyParams> = {}): BodyParams {
     sex,
     mass: partial.mass ?? defaults.mass,
     sacralAngle: partial.sacralAngle ?? DEFAULT_SACRAL_ANGLE,
+    headTilt: partial.headTilt ?? 0,
     shWidth: partial.shWidth ?? defaults.shWidth,
     hpWidth: partial.hpWidth ?? defaults.hpWidth,
     shoeMass: partial.shoeMass ?? DEFAULT_SHOE_MASS,
@@ -167,6 +179,7 @@ export function buildBodyModel(
   const midTrunk = emptyTrajectory(n);
   const lowerTrunk = emptyTrajectory(n);
 
+  const headTilt = (params.headTilt * Math.PI) / 180;
   const sacral = (params.sacralAngle * Math.PI) / 180;
   const sacralCos = Math.cos(sacral);
   const sacralSin = Math.sin(sacral);
@@ -215,8 +228,22 @@ export function buildBodyModel(
      * aero to upright — a linear fit against trunk angle from the study's
      * video. The two sides carry different coefficients because each was fitted
      * in its own view's coordinates, before the reflection below.
+     *
+     * `headTilt` is added to the fitted value rather than replacing it, so the
+     * head still pitches up as the rider comes off the drops — the part of the
+     * fit that is real — while the offset moves the whole relationship. A
+     * slider that set an absolute angle would throw that away and hold the head
+     * rigid against a trunk that is moving.
+     *
+     * It is multiplied by `forward` because this is still file coordinates, and
+     * these two fits were made in views that face opposite ways. Adding a fixed
+     * number of degrees would tuck one rider's head and lift the other's, off
+     * the same slider — a sign error that produces a perfectly smooth head
+     * moving confidently the wrong way. The convention the offset buys is that
+     * positive always pitches the head forward and down, into a tuck.
      */
-    const headAngle = viewedRight ? 0.5 * angle + 0.95993 : 0.27778 * angle + 1.309;
+    const headAngle =
+      (viewedRight ? 0.5 * angle + 0.95993 : 0.27778 * angle + 1.309) + forward * headTilt;
     head.x[i] = measured.sh.x[i]! - Math.cos(headAngle) * bsip.headLength;
     head.y[i] = measured.sh.y[i]! - Math.sin(headAngle) * bsip.headLength;
   }

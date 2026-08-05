@@ -32,6 +32,29 @@ const MARGIN = 6;
 interface Normalise {
   readonly to: (point: Point2) => Point2;
   readonly ok: boolean;
+  /** viewBox units per millimetre, separately per axis — they differ, hugely. */
+  readonly perMmX: number;
+  readonly perMmY: number;
+  readonly spanX?: number;
+  readonly spanY?: number;
+}
+
+/**
+ * A round number of millimetres that fills a useful part of the panel.
+ *
+ * The two axes of this panel are scaled by factors that differ by an order of
+ * magnitude, so no single bar can serve both and no fixed length can serve
+ * either. Picking from the 1-2-5 sequence — the same ladder a map scale or an
+ * oscilloscope timebase uses — gives a bar that is always a number you can do
+ * arithmetic with in your head.
+ */
+function niceBar(spanMm: number): number {
+  const target = spanMm / 3;
+  const decade = 10 ** Math.floor(Math.log10(target));
+  for (const step of [1, 2, 5]) {
+    if (step * decade >= target) return step * decade;
+  }
+  return 10 * decade;
 }
 
 export function KneePanel({ travel, frame, className }: KneePanelProps) {
@@ -63,11 +86,15 @@ export function KneePanel({ travel, frame, className }: KneePanelProps) {
     const spanX = maxX - minX;
     const spanY = maxY - minY;
     if (!Number.isFinite(minX) || spanX <= 0 || spanY <= 0) {
-      return { to: () => ({ x: SIZE / 2, y: SIZE / 2 }), ok: false };
+      return { to: () => ({ x: SIZE / 2, y: SIZE / 2 }), ok: false, perMmX: 0, perMmY: 0 };
     }
     const inner = SIZE - MARGIN * 2;
     return {
       ok: true,
+      perMmX: inner / spanX,
+      perMmY: inner / spanY,
+      spanX,
+      spanY,
       to: (point) => ({
         x: MARGIN + ((point.x - minX) / spanX) * inner,
         // Screen y grows downward, so a higher knee gets a smaller y.
@@ -147,6 +174,40 @@ export function KneePanel({ travel, frame, className }: KneePanelProps) {
         stroke="var(--color-surface)"
         strokeWidth={1.1}
       />
+
+      {/*
+        Two scale bars, because this panel has two scales.
+
+        Everywhere else in the app a picture is drawn to one scale and a single
+        bar would do. Here the axes are stretched independently — 30 mm sideways
+        against 400 mm up and down, or the path would be a vertical line — so a
+        single bar would be a lie in one direction. Showing both makes the
+        distortion itself legible: the horizontal bar is visibly worth a tenth
+        of the vertical one, which is the fact the reader needs in order to not
+        over-read the shape.
+      */}
+      {normalise.ok && <ScaleBars normalise={normalise} />}
     </svg>
+  );
+}
+
+function ScaleBars({ normalise }: { normalise: Normalise }) {
+  const barX = niceBar(normalise.spanX ?? 0);
+  const barY = niceBar(normalise.spanY ?? 0);
+  const foot = SIZE - 2;
+
+  return (
+    <g fill="var(--color-fg-subtle)" fontSize={5.5} className="tabular-nums">
+      <g stroke="var(--color-fg-subtle)" strokeWidth={0.7}>
+        <line x1={MARGIN} y1={foot} x2={MARGIN + barX * normalise.perMmX} y2={foot} />
+        <line x1={2.5} y1={foot} x2={2.5} y2={foot - barY * normalise.perMmY} />
+      </g>
+      <text x={MARGIN} y={foot - 1.8}>
+        {barX} mm
+      </text>
+      <text x={5} y={foot - barY * normalise.perMmY + 4} writingMode="vertical-rl">
+        {barY} mm
+      </text>
+    </g>
   );
 }

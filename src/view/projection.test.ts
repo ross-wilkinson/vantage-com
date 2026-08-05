@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import type { Trajectory3 } from '../model/types.ts';
 import {
   angleDelta,
   basis,
   boundsOf,
   clampElevation,
-  DETENTS,
+  detentsFor,
   DETENT_SNAP,
   detentDistance,
   frameAt,
@@ -16,6 +16,8 @@ import {
   type Camera,
   type Vec3,
 } from './projection.ts';
+
+const DETENTS = detentsFor('left');
 
 const cross = (a: Vec3, b: Vec3): Vec3 => ({
   x: a.y * b.z - a.z * b.y,
@@ -38,7 +40,7 @@ describe('the camera basis', () => {
   /*
    * The three axes must be unit length and mutually perpendicular. If they are
    * not, the projection stretches or shears the picture by an amount that
-   * depends on direction — and a view that silently scales one axis is a view
+   * depends on direction â€” and a view that silently scales one axis is a view
    * you cannot measure anything on.
    */
   it('is orthonormal at every angle', () => {
@@ -54,7 +56,7 @@ describe('the camera basis', () => {
   });
 
   /*
-   * Handedness. `right × up = toward` means the picture is a rotation of the
+   * Handedness. `right Ã— up = toward` means the picture is a rotation of the
    * scene; the other sign means it is a rotation *and a reflection*, which
    * swaps the rider's left and right. On a near-symmetric subject that looks
    * completely normal, so nothing but this assertion would catch it.
@@ -209,7 +211,7 @@ describe('viewBox', () => {
 
   /*
    * The framing must hold every corner of the model box at every camera angle.
-   * Because the projection is linear, checking the corners is sufficient — but
+   * Because the projection is linear, checking the corners is sufficient â€” but
    * the point of the test is that no interior point can escape either, so it
    * samples the interior as well.
    */
@@ -238,7 +240,7 @@ describe('viewBox', () => {
   });
 
   /*
-   * The framing depends only on the capture and the camera — never on which
+   * The framing depends only on the capture and the camera â€” never on which
    * frame is showing. A view that retightened around the current pose would
    * make a pedalling rider appear to grow and shrink, and no movement could be
    * judged against a frame of reference that is itself moving.
@@ -286,19 +288,19 @@ describe('detents', () => {
   it('reports zero distance when the camera is on a detent', () => {
     for (const detent of DETENTS) {
       expect(detentDistance(detent.camera, detent)).toBeCloseTo(0, 12);
-      expect(nearestDetent(detent.camera).detent.id).toBe(detent.id);
+      expect(nearestDetent(detent.camera, DETENTS).detent.id).toBe(detent.id);
     }
   });
 
   it('is unmoved by describing the same camera a full turn round', () => {
     const spun = { azimuth: Math.PI * 2, elevation: 0 };
-    expect(nearestDetent(spun).detent.id).toBe('sagittal');
-    expect(nearestDetent(spun).distance).toBeCloseTo(0, 12);
+    expect(nearestDetent(spun, DETENTS).detent.id).toBe('sagittal');
+    expect(nearestDetent(spun, DETENTS).distance).toBeCloseTo(0, 12);
   });
 
   it('snaps a camera that is close to a plane', () => {
     const nudged = { azimuth: DETENT_SNAP * 0.8, elevation: 0 };
-    expect(snapCamera(nudged).azimuth).toBe(0);
+    expect(snapCamera(nudged, DETENTS).azimuth).toBe(0);
   });
 
   /*
@@ -309,7 +311,7 @@ describe('detents', () => {
    */
   it('leaves a camera alone when it is not in a plane', () => {
     const off = { azimuth: DETENT_SNAP * 1.5, elevation: 0.3 };
-    expect(snapCamera(off)).toEqual(off);
+    expect(snapCamera(off, DETENTS)).toEqual(off);
   });
 
   it('holds the camera between straight down and straight up', () => {

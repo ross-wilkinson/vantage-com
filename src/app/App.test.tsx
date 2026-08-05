@@ -5,7 +5,7 @@ import { App } from './App';
 describe('App', () => {
   it('renders the analyser at the root route', () => {
     render(<App />);
-    expect(screen.getByRole('heading', { level: 1, name: 'vantage-com' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Poise' })).toBeInTheDocument();
   });
 
   it('tells the user their capture stays local, which is the core privacy promise', () => {

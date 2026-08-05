@@ -1,4 +1,4 @@
-import { DETENTS, type Detent } from '../view/projection.ts';
+import type { Detent } from '../view/projection.ts';
 
 /**
  * The three anatomical planes, as buttons.
@@ -12,16 +12,18 @@ import { DETENTS, type Detent } from '../view/projection.ts';
  */
 
 export interface ViewControlsProps {
+  /** Where the planes sit for this capture — see `detentsFor`. */
+  readonly detents: readonly Detent[];
   readonly plane: Detent | undefined;
   readonly onSelect: (detent: Detent) => void;
   readonly className?: string;
 }
 
-export function ViewControls({ plane, onSelect, className }: ViewControlsProps) {
+export function ViewControls({ detents, plane, onSelect, className }: ViewControlsProps) {
   return (
     <div className={className}>
       <div className="flex gap-1 rounded-lg bg-surface-alt p-1" role="group" aria-label="View">
-        {DETENTS.map((detent, i) => (
+        {detents.map((detent, i) => (
           <button
             key={detent.id}
             type="button"

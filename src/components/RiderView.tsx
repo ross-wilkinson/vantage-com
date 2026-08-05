@@ -62,7 +62,16 @@ export function RiderView({
   const jointRadius = 11;
   const comRadius = 26;
 
-  const balanceLabel = `${Math.round(com.x - bottomBracket.x)} mm`;
+  /*
+   * Read out of the model, not off the screen. Subtracting the two projected
+   * x coordinates gives the right magnitude but a sign that flips with the
+   * camera — a rider filmed from their right is viewed from half a turn round,
+   * where screen-right is the direction of travel rather than against it, and
+   * the spoken label would report a rider leaning back. The model has no such
+   * ambiguity: `+x` is forward, always.
+   */
+  const at = Math.max(0, Math.min(source.com.x.length - 1, frame));
+  const balanceLabel = `${Math.round(source.com.x[at]! - source.bottomBracket.x)} mm`;
 
   return (
     <svg

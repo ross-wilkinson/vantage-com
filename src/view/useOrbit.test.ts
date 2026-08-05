@@ -1,7 +1,9 @@
-import { act, renderHook } from '@testing-library/react';
+﻿import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { KeyboardEvent, PointerEvent } from 'react';
-import { DETENTS, DETENT_SNAP } from './projection.ts';
+import { detentsFor, DETENT_SNAP } from './projection.ts';
+
+const DETENTS = detentsFor('left');
 import { useOrbit } from './useOrbit.ts';
 
 /** A pointer event carrying just the parts the hook reads. */
@@ -29,13 +31,13 @@ function key(name: string, shiftKey = false) {
 
 describe('useOrbit', () => {
   it('starts in the sagittal plane', () => {
-    const { result } = renderHook(() => useOrbit());
+    const { result } = renderHook(() => useOrbit(DETENTS));
     expect(result.current.camera).toEqual(DETENTS[0]!.camera);
     expect(result.current.plane?.id).toBe('sagittal');
   });
 
   it('orbits while the pointer drags', () => {
-    const { result } = renderHook(() => useOrbit());
+    const { result } = renderHook(() => useOrbit(DETENTS));
     act(() => result.current.handlers.onPointerDown(pointer(0, 0)));
     expect(result.current.dragging).toBe(true);
     act(() => result.current.handlers.onPointerMove(pointer(100, 0)));
@@ -45,16 +47,16 @@ describe('useOrbit', () => {
   /*
    * Angles are taken from where the drag started, not accumulated from each
    * move. Accumulating would let rounding and any dropped event drift the
-   * camera away from the pointer over a long drag — so the same gesture
+   * camera away from the pointer over a long drag â€” so the same gesture
    * delivered in one big step and in many small ones must land identically.
    */
   it('lands in the same place however the drag is delivered', () => {
-    const coarse = renderHook(() => useOrbit());
+    const coarse = renderHook(() => useOrbit(DETENTS));
     act(() => coarse.result.current.handlers.onPointerDown(pointer(0, 0)));
     act(() => coarse.result.current.handlers.onPointerMove(pointer(240, 60)));
     const inOneStep = coarse.result.current.camera;
 
-    const fine = renderHook(() => useOrbit());
+    const fine = renderHook(() => useOrbit(DETENTS));
     act(() => fine.result.current.handlers.onPointerDown(pointer(0, 0)));
     for (let i = 1; i <= 40; i += 1) {
       act(() => fine.result.current.handlers.onPointerMove(pointer(i * 6, i * 1.5)));
@@ -68,7 +70,7 @@ describe('useOrbit', () => {
    * out from under the pointer, which reads as a glitch rather than as help.
    */
   it('does not snap mid-drag, and does on release', () => {
-    const { result } = renderHook(() => useOrbit());
+    const { result } = renderHook(() => useOrbit(DETENTS));
     const nudge = (DETENT_SNAP * 0.5) / 0.008;
     act(() => result.current.handlers.onPointerDown(pointer(0, 0)));
     act(() => result.current.handlers.onPointerMove(pointer(-nudge, 0)));
@@ -80,7 +82,7 @@ describe('useOrbit', () => {
   });
 
   it('leaves the camera where it was dropped when it is not near a plane', () => {
-    const { result } = renderHook(() => useOrbit());
+    const { result } = renderHook(() => useOrbit(DETENTS));
     act(() => result.current.handlers.onPointerDown(pointer(0, 0)));
     act(() => result.current.handlers.onPointerMove(pointer(-80, 0)));
     const dropped = result.current.camera;
@@ -90,7 +92,7 @@ describe('useOrbit', () => {
   });
 
   it('ignores clicks that belong to the browser', () => {
-    const { result } = renderHook(() => useOrbit());
+    const { result } = renderHook(() => useOrbit(DETENTS));
     for (const event of [
       pointer(0, 0, { button: 2 }),
       pointer(0, 0, { ctrlKey: true }),
@@ -105,13 +107,13 @@ describe('useOrbit', () => {
   });
 
   it('recovers when the pointer is cancelled out from under it', () => {
-    const { result } = renderHook(() => useOrbit());
+    const { result } = renderHook(() => useOrbit(DETENTS));
     act(() => result.current.handlers.onPointerDown(pointer(0, 0)));
     act(() => result.current.handlers.onPointerMove(pointer(-30, 0)));
     act(() => result.current.handlers.onPointerCancel(pointer(-30, 0)));
     expect(result.current.dragging).toBe(false);
 
-    // The drag ended where it ended — 14 degrees out is well past the snap, so
+    // The drag ended where it ended â€” 14 degrees out is well past the snap, so
     // the camera stays put. What matters is that later moves are ignored
     // rather than continuing to steer a drag nobody is holding.
     const settled = result.current.camera;
@@ -125,7 +127,7 @@ describe('useOrbit', () => {
    * view calls for.
    */
   it('will not tip past overhead', () => {
-    const { result } = renderHook(() => useOrbit());
+    const { result } = renderHook(() => useOrbit(DETENTS));
     act(() => result.current.handlers.onPointerDown(pointer(0, 0)));
     act(() => result.current.handlers.onPointerMove(pointer(0, -5000)));
     expect(result.current.camera.elevation).toBeCloseTo(Math.PI / 2, 12);
@@ -135,7 +137,7 @@ describe('useOrbit', () => {
 
   describe('keyboard', () => {
     it('orbits with the arrow keys', () => {
-      const { result } = renderHook(() => useOrbit());
+      const { result } = renderHook(() => useOrbit(DETENTS));
       act(() => result.current.handlers.onKeyDown(key('ArrowRight')));
       expect(result.current.camera.azimuth).toBeCloseTo((15 * Math.PI) / 180, 12);
       act(() => result.current.handlers.onKeyDown(key('ArrowLeft')));
@@ -143,13 +145,13 @@ describe('useOrbit', () => {
     });
 
     it('refines the step with shift held', () => {
-      const { result } = renderHook(() => useOrbit());
+      const { result } = renderHook(() => useOrbit(DETENTS));
       act(() => result.current.handlers.onKeyDown(key('ArrowRight', true)));
       expect(result.current.camera.azimuth).toBeCloseTo((2 * Math.PI) / 180, 12);
     });
 
     it('jumps to a plane with the number keys', () => {
-      const { result } = renderHook(() => useOrbit());
+      const { result } = renderHook(() => useOrbit(DETENTS));
       act(() => result.current.handlers.onKeyDown(key('2')));
       expect(result.current.plane?.id).toBe('frontal');
       act(() => result.current.handlers.onKeyDown(key('3')));
@@ -159,7 +161,7 @@ describe('useOrbit', () => {
     });
 
     it('leaves other keys to the browser', () => {
-      const { result } = renderHook(() => useOrbit());
+      const { result } = renderHook(() => useOrbit(DETENTS));
       const event = key('Tab');
       act(() => result.current.handlers.onKeyDown(event));
       expect(event.preventDefault).not.toHaveBeenCalled();
@@ -167,7 +169,7 @@ describe('useOrbit', () => {
     });
 
     it('claims the keys it does handle, so the page does not also scroll', () => {
-      const { result } = renderHook(() => useOrbit());
+      const { result } = renderHook(() => useOrbit(DETENTS));
       for (const name of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', '1']) {
         const event = key(name);
         act(() => result.current.handlers.onKeyDown(event));
@@ -177,7 +179,7 @@ describe('useOrbit', () => {
   });
 
   it('goes straight to a plane on request', () => {
-    const { result } = renderHook(() => useOrbit());
+    const { result } = renderHook(() => useOrbit(DETENTS));
     act(() => result.current.goTo(DETENTS[2]!));
     expect(result.current.camera).toEqual(DETENTS[2]!.camera);
     expect(result.current.plane?.id).toBe('transverse');
@@ -190,7 +192,7 @@ describe('useOrbit', () => {
    * making.
    */
   it('reports no plane when the camera is between them', () => {
-    const { result } = renderHook(() => useOrbit());
+    const { result } = renderHook(() => useOrbit(DETENTS));
     act(() => result.current.handlers.onKeyDown(key('ArrowRight')));
     expect(result.current.plane).toBeUndefined();
   });

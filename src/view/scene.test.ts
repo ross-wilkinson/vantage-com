@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import { analyse } from '../model/analyse.ts';
 import { fixtureIndex, loadFixture, loadPoseSource } from '../test/fixtures.ts';
-import { DETENTS, project } from './projection.ts';
+import { detentsFor, project } from './projection.ts';
 import { polyline, prepareScene, projectScene } from './scene.ts';
 
+const DETENTS = detentsFor('left');
 const sagittal = DETENTS[0]!.camera;
 const frontal = DETENTS[1]!.camera;
 
@@ -102,7 +103,7 @@ describe('projectScene', () => {
   /*
    * In the sagittal view the camera sits on the measured side, so the measured
    * limbs must be the ones nearest. This is the assertion that would catch a
-   * sign error putting the camera on the wrong side of the rider — which would
+   * sign error putting the camera on the wrong side of the rider â€” which would
    * otherwise look completely plausible.
    */
   it('puts the measured limbs nearest the camera in the sagittal view', () => {
@@ -139,7 +140,7 @@ describe('projectScene', () => {
 
   /*
    * The trail is the last three quarters of a revolution, so it must grow from
-   * the start of the capture and then hold a constant length — a trail that
+   * the start of the capture and then hold a constant length â€” a trail that
    * kept growing would end up drawing the whole capture and showing nothing.
    */
   it('grows the trail to three quarters of a revolution and then holds it', () => {
@@ -195,7 +196,7 @@ describe('projectScene', () => {
 
   /*
    * The centre of mass must land in the rider's torso, not down by their knees
-   * or out past the handlebars — the failure mode of a sign error or a wrong
+   * or out past the handlebars â€” the failure mode of a sign error or a wrong
    * mass table, which would otherwise draw a perfectly smooth dot in a
    * completely wrong place.
    *

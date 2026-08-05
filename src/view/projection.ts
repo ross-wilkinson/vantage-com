@@ -81,30 +81,63 @@ export interface Detent {
 }
 
 const QUARTER_TURN = Math.PI / 2;
+const HALF_TURN = Math.PI;
 
-export const DETENTS: readonly Detent[] = [
-  {
-    id: 'sagittal',
-    label: 'Sagittal',
-    reads: 'Setback, reach, knee extension',
-    camera: { azimuth: 0, elevation: 0 },
-    axes: ['Fore-aft', 'Vertical'],
-  },
-  {
-    id: 'frontal',
-    label: 'Frontal',
-    reads: 'Knee tracking, hip stability',
-    camera: { azimuth: QUARTER_TURN, elevation: 0 },
-    axes: ['Lateral', 'Vertical'],
-  },
-  {
-    id: 'transverse',
-    label: 'Top',
-    reads: 'Fore-aft travel against lateral sway',
-    camera: { azimuth: 0, elevation: QUARTER_TURN },
-    axes: ['Fore-aft', 'Lateral'],
-  },
-];
+/** Which side of the rider the camera filmed from. */
+export type ViewSide = 'left' | 'right';
+
+/**
+ * The three planes, placed for the side this capture was actually filmed from.
+ *
+ * This is the part that has to depend on the capture, and the reason is a
+ * decision taken much earlier. The body model reflects a right-side capture
+ * into left-side coordinates so that one sign convention serves the whole
+ * pipeline — `com2bb` positive means forward whichever way the file happened to
+ * face. That reflection is a half turn about the vertical, so it is a genuine
+ * rotation and no anatomy is harmed by it: after it, model `+z` is the rider's
+ * left for every capture, and the drawing code can be written once.
+ *
+ * What it does mean is that azimuth 0 is *always* the rider's left side. Left
+ * unattended, a drive-side capture is shown from the non-drive side: the bike
+ * points the wrong way, and the measured limb — the only one that is data —
+ * ends up hidden behind the reconstructed one that was invented from it.
+ *
+ * So the camera is turned instead of the rider. A right-side capture starts
+ * half a turn round, which puts the viewer where the Vantage camera stood: the
+ * bike points screen-right, and the limb that was measured is the near one.
+ *
+ * The frontal detent does not move. It is a quarter turn in both cases because
+ * the front of a bicycle is the front of a bicycle — and viewed from there the
+ * rider's left falls on the viewer's right, exactly as it does when you stand
+ * in front of someone. The transverse detent follows the sagittal one so that
+ * looking down does not silently reverse the direction of travel.
+ */
+export function detentsFor(side: ViewSide): readonly Detent[] {
+  const sagittal = side === 'right' ? HALF_TURN : 0;
+  return [
+    {
+      id: 'sagittal',
+      label: 'Sagittal',
+      reads: `Setback, reach, knee extension — from the rider's ${side}, where the capture was filmed`,
+      camera: { azimuth: sagittal, elevation: 0 },
+      axes: ['Fore-aft', 'Vertical'],
+    },
+    {
+      id: 'frontal',
+      label: 'Frontal',
+      reads: 'Knee tracking, hip stability — from in front of the rider',
+      camera: { azimuth: QUARTER_TURN, elevation: 0 },
+      axes: ['Lateral', 'Vertical'],
+    },
+    {
+      id: 'transverse',
+      label: 'Top',
+      reads: 'Fore-aft travel against lateral sway — from above',
+      camera: { azimuth: sagittal, elevation: QUARTER_TURN },
+      axes: ['Fore-aft', 'Lateral'],
+    },
+  ];
+}
 
 /** The camera basis: three orthonormal axes, in model coordinates. */
 interface Basis {
@@ -297,13 +330,13 @@ export interface NearestDetent {
   readonly distance: number;
 }
 
-export function nearestDetent(camera: Camera): NearestDetent {
+export function nearestDetent(camera: Camera, detents: readonly Detent[]): NearestDetent {
   let best: NearestDetent | undefined;
-  for (const detent of DETENTS) {
+  for (const detent of detents) {
     const distance = detentDistance(camera, detent);
     if (best === undefined || distance < best.distance) best = { detent, distance };
   }
-  if (best === undefined) throw new Error('DETENTS must not be empty.');
+  if (best === undefined) throw new Error('There must be at least one detent.');
   return best;
 }
 
@@ -319,8 +352,8 @@ export const DETENT_SNAP = (7 * Math.PI) / 180;
  * reason the threshold is narrow: the label under the view says which anatomical
  * plane you are looking at, and it must not lie by five degrees.
  */
-export function snapCamera(camera: Camera): Camera {
-  const { detent, distance } = nearestDetent(camera);
+export function snapCamera(camera: Camera, detents: readonly Detent[]): Camera {
+  const { detent, distance } = nearestDetent(camera, detents);
   return distance <= DETENT_SNAP ? detent.camera : camera;
 }
 

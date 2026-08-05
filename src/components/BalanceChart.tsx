@@ -8,6 +8,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import type { BikeGeometry } from '../model/wheelLoad.ts';
 
 /**
  * Fore-aft balance over time, with the playhead the rest of the view is on.
@@ -20,6 +21,19 @@ import {
  * The mean is drawn as a reference line because it is the headline figure — the
  * single number a fitter writes down — and a chart that showed the wobble
  * without showing what it averages to would bury the answer in its own detail.
+ *
+ * **Two axes, one line.** The right-hand axis reads the same curve as the share
+ * of the rider's weight carried by the front wheel. It is a second axis rather
+ * than a second series because that is what it honestly is: the wheel split is
+ * an affine function of the fore-aft position — a lever arm divided by a
+ * wheelbase — so plotting it as its own line would draw a curve identical in
+ * every feature to the one already there and invite the reader to look for a
+ * relationship between them. There is no relationship to find. They are the
+ * same measurement in different units, and a shared axis says so.
+ *
+ * Both axes are given the same domain and the same tick positions, and differ
+ * only in how those ticks are labelled. Letting each pick its own would leave
+ * two sets of gridlines that almost line up, which is worse than either alone.
  */
 
 export interface BalanceChartProps {
@@ -27,6 +41,8 @@ export interface BalanceChartProps {
   readonly com2bb: Float64Array;
   readonly mean: number;
   readonly frame: number;
+  /** Geometry for the second axis: the same curve, read as wheel load. */
+  readonly bike: BikeGeometry;
   /** Called when the user clicks or drags on the chart to scrub. */
   readonly onSeek?: (frame: number) => void;
   readonly className?: string;
@@ -43,17 +59,61 @@ export interface BalanceChartProps {
  */
 const MAX_POINTS = 900;
 
-export function BalanceChart({ time, com2bb, mean, frame, onSeek, className }: BalanceChartProps) {
-  const { data, stride } = useMemo(() => {
+/**
+ * A domain on round numbers, and the ticks to go with it.
+ *
+ * Computed here rather than left to Recharts because two axes have to share
+ * them exactly. Recharts picks pleasant ticks per axis, and two axes given the
+ * same data would each pick their own — producing gridlines a pixel or two
+ * apart, which reads as a rendering fault rather than as two scales.
+ */
+function axis(lo: number, hi: number): { domain: [number, number]; ticks: number[] } {
+  const step = niceStep((hi - lo) / 4 || 1);
+  const from = Math.floor(lo / step) * step;
+  const to = Math.ceil(hi / step) * step;
+  const ticks: number[] = [];
+  // Accumulated in integer steps: adding `step` repeatedly to a float would
+  // drift, and a tick at 59.999999 formats as 60 but does not equal the domain.
+  for (let i = 0; from + i * step <= to + step / 2; i += 1) ticks.push(from + i * step);
+  return { domain: [from, to], ticks };
+}
+
+function niceStep(target: number): number {
+  const decade = 10 ** Math.floor(Math.log10(target));
+  for (const step of [1, 2, 5]) {
+    if (step * decade >= target) return step * decade;
+  }
+  return 10 * decade;
+}
+
+export function BalanceChart({
+  time,
+  com2bb,
+  mean,
+  frame,
+  bike,
+  onSeek,
+  className,
+}: BalanceChartProps) {
+  const { data, stride, domain, ticks } = useMemo(() => {
     const step = Math.max(1, Math.ceil(com2bb.length / MAX_POINTS));
     const points: { t: number; value: number; frame: number }[] = [];
+    let lo = Infinity;
+    let hi = -Infinity;
     for (let i = 0; i < com2bb.length; i += step) {
       points.push({ t: time[i]!, value: com2bb[i]!, frame: i });
+      lo = Math.min(lo, com2bb[i]!);
+      hi = Math.max(hi, com2bb[i]!);
     }
-    return { data: points, stride: step };
+    if (!Number.isFinite(lo)) {
+      lo = 0;
+      hi = 1;
+    }
+    return { data: points, stride: step, ...axis(lo, hi) };
   }, [time, com2bb]);
 
   const at = Math.max(0, Math.min(frame, com2bb.length - 1));
+  const frontShare = (mm: number) => ((mm + bike.bbToRearAxle) / bike.wheelbase) * 100;
 
   return (
     <div className={className}>
@@ -80,7 +140,10 @@ export function BalanceChart({ time, com2bb, mean, frame, onSeek, className }: B
             tickLine={false}
           />
           <YAxis
+            yAxisId="mm"
             width={48}
+            domain={domain}
+            ticks={ticks}
             stroke="var(--color-fg-subtle)"
             tick={{ fontSize: 11 }}
             tickLine={false}
@@ -92,7 +155,26 @@ export function BalanceChart({ time, com2bb, mean, frame, onSeek, className }: B
               fontSize: 11,
             }}
           />
+          {/* The same scale, relabelled — see the note at the top of this file. */}
+          <YAxis
+            yAxisId="load"
+            orientation="right"
+            width={52}
+            domain={domain}
+            ticks={ticks}
+            stroke="var(--color-fg-subtle)"
+            tick={{ fontSize: 11 }}
+            tickLine={false}
+            tickFormatter={(value: number) => `${frontShare(value).toFixed(0)}%`}
+            label={{
+              value: 'front',
+              position: 'insideTopRight',
+              fill: 'var(--color-fg-subtle)',
+              fontSize: 11,
+            }}
+          />
           <ReferenceLine
+            yAxisId="mm"
             y={mean}
             stroke="var(--color-accent)"
             strokeDasharray="6 4"
@@ -101,13 +183,31 @@ export function BalanceChart({ time, com2bb, mean, frame, onSeek, className }: B
           {/* The playhead. `ifOverflow="extendDomain"` is deliberately not set:
               it must never widen the axis, or scrubbing would make the chart
               breathe. */}
-          <ReferenceLine x={time[at]} stroke="var(--color-fg-muted)" strokeWidth={1.5} />
+          <ReferenceLine
+            yAxisId="mm"
+            x={time[at]}
+            stroke="var(--color-fg-muted)"
+            strokeWidth={1.5}
+          />
           <Line
+            yAxisId="mm"
             type="monotone"
             dataKey="value"
             stroke="var(--color-accent)"
             strokeWidth={1.8}
             dot={false}
+            isAnimationActive={false}
+          />
+          {/* Recharts only lays out an axis that some series is bound to, so the
+              wheel-load axis needs one even though the whole point is that it
+              describes the line already drawn. This one is the same data with
+              no stroke: it registers the axis and paints nothing. */}
+          <Line
+            yAxisId="load"
+            dataKey="value"
+            stroke="none"
+            dot={false}
+            activeDot={false}
             isAnimationActive={false}
           />
         </LineChart>

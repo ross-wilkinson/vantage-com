@@ -1,29 +1,53 @@
 import { useId } from 'react';
 import { DEFAULTS, type Sex } from '../model/anthropometry.ts';
 import type { BodyParams } from '../model/bodyModel.ts';
+import type { BikeGeometry } from '../model/wheelLoad.ts';
 
 /**
  * The things the file does not know.
  *
  * A `.pose` capture records where eight markers were. It does not record who
- * was wearing them, and the centre of mass calculation needs a body: a mass to
- * distribute, a sex to pick de Leva's table for, breadths to place the far side
- * of the rider at, and a sacral angle to hang the trunk from.
+ * was wearing them, and it does not record the bicycle they were on. The centre
+ * of mass calculation needs a body to distribute; the wheel loads need a
+ * wheelbase to divide by.
  *
- * Every one of them is exposed rather than hidden behind a constant, because
- * every one of them changes the answer and a fitter with a tape measure can do
- * better than the study mean. The defaults come from the riders in the original
- * study, and the panel says so — a number you cannot trace is a number you
- * cannot argue with.
+ * **Only the assumptions worth arguing with are exposed.** An earlier version
+ * of this panel offered every parameter the model takes, including shoulder and
+ * hip breadth. That was a mistake dressed up as thoroughness: a capture is of
+ * one specific person, so a slider that says "this rider might have different
+ * shoulders" is not a question anyone can answer by dragging it. What it did
+ * was bury the four controls that genuinely change the reading among three that
+ * do not.
  *
- * Sacral angle is called out because it is the one with real leverage: it sets
- * the direction the whole trunk stack leaves the hip, and the trunk is over 40%
- * of body mass.
+ * What survives are the assumptions that are contestable rather than merely
+ * unknown:
+ *
+ *   **Sacral angle** and **head pitch** are placements, not measurements. The
+ *   trunk is hung off the hip at an angle nobody recorded, and the head is
+ *   pitched by a regression fitted from video of other people. Between them
+ *   they carry half the body's mass. These sliders exist so that can be felt.
+ *
+ *   **Sex** swaps de Leva's whole table of segment masses and centres.
+ *
+ *   **Shoe mass** is the one thing here a fitter can genuinely weigh.
+ *
+ *   **Rider mass** does not move the fore-aft millimetres at all — the mass
+ *   fractions normalise out — but it scales every joule and every kilogram on
+ *   the wheels, so it stays.
+ *
+ * The breadths still exist in the model. They just hold at the table value,
+ * which is what the study did.
  */
 
 export interface ParameterPanelProps {
   readonly params: BodyParams;
   readonly onChange: (params: BodyParams) => void;
+  readonly bike: BikeGeometry;
+  readonly onBike: (bike: BikeGeometry) => void;
+  /** Puts everything back to what the capture was analysed with. */
+  readonly onReset: () => void;
+  /** Whether anything has been moved off its starting value. */
+  readonly changed: boolean;
   readonly className?: string;
 }
 
@@ -66,16 +90,23 @@ function Field({ label, value, onChange, unit, min, max, step, hint }: FieldProp
   );
 }
 
-export function ParameterPanel({ params, onChange, className }: ParameterPanelProps) {
+export function ParameterPanel({
+  params,
+  onChange,
+  bike,
+  onBike,
+  onReset,
+  changed,
+  className,
+}: ParameterPanelProps) {
   const set = <K extends keyof BodyParams>(field: K, value: BodyParams[K]) =>
     onChange({ ...params, [field]: value });
 
   /*
-   * Changing sex swaps the whole anthropometric table, so the breadth defaults
-   * that came with the old one are no longer the right starting point. They are
-   * replaced only if they are still at their previous defaults — a fitter who
-   * has measured this rider's shoulders should not have that measurement thrown
-   * away by a click somewhere else in the panel.
+   * Changing sex swaps the whole anthropometric table, so a rider mass that
+   * came with the old one is no longer the right starting point. It is replaced
+   * only if it is still at that default — someone who has typed in this rider's
+   * actual mass should not lose it to a click somewhere else in the panel.
    */
   const setSex = (sex: Sex) => {
     const from = DEFAULTS[params.sex];
@@ -117,15 +148,6 @@ export function ParameterPanel({ params, onChange, className }: ParameterPanelPr
 
       <div className="mt-5 space-y-4">
         <Field
-          label="Rider mass"
-          value={params.mass}
-          onChange={(v) => set('mass', v)}
-          unit="kg"
-          min={35}
-          max={130}
-          step={0.5}
-        />
-        <Field
           label="Sacral angle"
           value={params.sacralAngle}
           onChange={(v) => set('sacralAngle', v)}
@@ -136,22 +158,24 @@ export function ParameterPanel({ params, onChange, className }: ParameterPanelPr
           hint="Sets the direction the trunk leaves the hip — the parameter with the most leverage on the result."
         />
         <Field
-          label="Shoulder breadth"
-          value={params.shWidth}
-          onChange={(v) => set('shWidth', v)}
-          unit="mm"
-          min={280}
-          max={520}
-          step={1}
+          label="Head pitch"
+          value={params.headTilt}
+          onChange={(v) => set('headTilt', v)}
+          unit="°"
+          min={-25}
+          max={25}
+          step={0.5}
+          hint="No marker goes anywhere near the head; its angle is a regression on trunk angle. Positive tucks it forward."
         />
         <Field
-          label="Hip breadth"
-          value={params.hpWidth}
-          onChange={(v) => set('hpWidth', v)}
-          unit="mm"
-          min={200}
-          max={420}
-          step={1}
+          label="Rider mass"
+          value={params.mass}
+          onChange={(v) => set('mass', v)}
+          unit="kg"
+          min={35}
+          max={130}
+          step={0.5}
+          hint="Leaves the fore-aft millimetres alone — it scales the joules and the load on each wheel."
         />
         <Field
           label="Shoe mass"
@@ -165,10 +189,49 @@ export function ParameterPanel({ params, onChange, className }: ParameterPanelPr
         />
       </div>
 
-      <p className="mt-5 text-xs text-fg-subtle">
-        Defaults are the mean of the riders in the original study. Measure the rider where you can:
-        every one of these changes the answer.
-      </p>
+      <fieldset className="mt-6 border-t border-border pt-4">
+        <legend className="sr-only">Bicycle</legend>
+        <p className="text-xs font-medium tracking-wide text-fg-subtle uppercase">Bicycle</p>
+        <p className="mt-1.5 text-xs text-fg-subtle">
+          Not in the capture. These two numbers are the only thing between the fore-aft position and
+          the load on each wheel, so they are here rather than buried in a constant.
+        </p>
+        <div className="mt-4 space-y-4">
+          <Field
+            label="Wheelbase"
+            value={bike.wheelbase}
+            onChange={(v) => onBike({ ...bike, wheelbase: v })}
+            unit="mm"
+            min={940}
+            max={1120}
+            step={5}
+          />
+          <Field
+            label="Bottom bracket to rear axle"
+            value={bike.bbToRearAxle}
+            onChange={(v) => onBike({ ...bike, bbToRearAxle: v })}
+            unit="mm"
+            min={370}
+            max={470}
+            step={5}
+            hint="Horizontal, so a touch shorter than the chainstay."
+          />
+        </div>
+      </fieldset>
+
+      <div className="mt-5 flex items-baseline justify-between gap-3">
+        <p className="text-xs text-fg-subtle">
+          Starting values are the mean of the riders in the original study, on a 56 cm road frame.
+        </p>
+        <button
+          type="button"
+          onClick={onReset}
+          disabled={!changed}
+          className="shrink-0 rounded-md border border-border px-2.5 py-1 text-xs text-fg-muted transition-colors enabled:hover:border-border-strong enabled:hover:text-fg disabled:opacity-40"
+        >
+          Reset
+        </button>
+      </div>
     </div>
   );
 }

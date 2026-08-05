@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { ComPanel } from '../components/ComPanel.tsx';
+import { EnergyPanel } from '../components/EnergyPanel.tsx';
 import { FileDrop } from '../components/FileDrop.tsx';
 import { KneePanel } from '../components/KneePanel.tsx';
 import { ParameterPanel } from '../components/ParameterPanel.tsx';
@@ -9,7 +10,10 @@ import { RiderLegend, RiderView } from '../components/RiderView.tsx';
 import { ViewControls } from '../components/ViewControls.tsx';
 import { analyse, type Analysis } from '../model/analyse.ts';
 import { resolveParams, type BodyParams } from '../model/bodyModel.ts';
+import { mechanicalEnergy } from '../model/energy.ts';
+import { DEFAULT_BIKE, wheelLoad, type BikeGeometry } from '../model/wheelLoad.ts';
 import { kneeTravel } from '../view/kneeTravel.ts';
+import { detentsFor } from '../view/projection.ts';
 import { assess } from '../view/quality.ts';
 import { prepareScene, projectScene } from '../view/scene.ts';
 import { useOrbit } from '../view/useOrbit.ts';
@@ -54,6 +58,7 @@ interface Loaded {
 export function AnalyserPage() {
   const [file, setFile] = useState<Loaded | undefined>(undefined);
   const [params, setParams] = useState<BodyParams>(() => resolveParams());
+  const [bike, setBike] = useState<BikeGeometry>(DEFAULT_BIKE);
   const [error, setError] = useState<string | undefined>(undefined);
 
   const result = useMemo(() => {
@@ -69,9 +74,10 @@ export function AnalyserPage() {
     <div className="mx-auto min-h-full max-w-[1400px] px-6 py-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-fg">vantage-com</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-fg">Poise</h1>
           <p className="mt-1 text-fg-muted">
-            Centre of mass and fore-aft weight distribution from a Retul Vantage capture.
+            Where a cyclist&rsquo;s mass sits, and what it costs to carry it — from a Retul Vantage
+            capture.
           </p>
         </div>
         {file && (
@@ -106,7 +112,17 @@ export function AnalyserPage() {
           {result.failure}
         </p>
       ) : result?.analysis ? (
-        <Analysed analysis={result.analysis} params={params} onParams={setParams} />
+        <Analysed
+          analysis={result.analysis}
+          params={params}
+          onParams={setParams}
+          bike={bike}
+          onBike={setBike}
+          onReset={() => {
+            setParams(resolveParams());
+            setBike(DEFAULT_BIKE);
+          }}
+        />
       ) : null}
     </div>
   );
@@ -143,17 +159,49 @@ function Analysed({
   analysis,
   params,
   onParams,
+  bike,
+  onBike,
+  onReset,
 }: {
   analysis: Analysis;
   params: BodyParams;
   onParams: (params: BodyParams) => void;
+  bike: BikeGeometry;
+  onBike: (bike: BikeGeometry) => void;
+  onReset: () => void;
 }) {
   const source = useMemo(() => prepareScene(analysis), [analysis]);
   const travel = useMemo(() => kneeTravel(analysis), [analysis]);
   const findings = useMemo(() => assess(analysis), [analysis]);
+  const energy = useMemo(
+    () => mechanicalEnergy(analysis.centreOfMass.com, params.mass, 1 / analysis.resampled.rate),
+    [analysis, params.mass],
+  );
+  const wheels = useMemo(
+    () => wheelLoad(analysis.balance.com2bb, params.mass, bike),
+    [analysis, params.mass, bike],
+  );
+
+  // Where the anatomical planes sit depends on which side the capture was
+  // filmed from, so the detent set is per capture rather than a constant.
+  const detents = useMemo(
+    () => detentsFor(source.measuredSide === 'right' ? 'right' : 'left'),
+    [source.measuredSide],
+  );
 
   const playback = usePlayback({ frameCount: source.frameCount, rate: analysis.resampled.rate });
-  const orbit = useOrbit();
+  const orbit = useOrbit(detents);
+
+  /*
+   * The revolution the playhead is in, for the energy panel. Reusing the knee
+   * panel's cycle boundaries rather than recomputing them: they come from the
+   * same crank peaks, and two panels that disagreed about where a stroke begins
+   * would be quietly showing different windows of the same capture.
+   */
+  const stroke = useMemo(() => {
+    const found = travel.cycles.find((c) => playback.frame >= c.from && playback.frame < c.to);
+    return found ?? travel.cycles[0] ?? { from: 0, to: source.frameCount };
+  }, [travel.cycles, playback.frame, source.frameCount]);
 
   // The magnified centre-of-mass panel follows the main camera, so the two
   // always show the same directions. Projected once and shared.
@@ -164,6 +212,17 @@ function Analysed({
 
   const { balance, model } = analysis;
   const sagittal = orbit.plane?.id === 'sagittal';
+
+  // Whether Reset has anything to undo. Compared against a freshly resolved set
+  // rather than a remembered one, so it stays true if the defaults ever move.
+  const changed = useMemo(() => {
+    const base = resolveParams();
+    return (
+      (Object.keys(base) as (keyof BodyParams)[]).some((key) => params[key] !== base[key]) ||
+      bike.wheelbase !== DEFAULT_BIKE.wheelbase ||
+      bike.bbToRearAxle !== DEFAULT_BIKE.bbToRearAxle
+    );
+  }, [params, bike]);
 
   return (
     <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -205,7 +264,9 @@ function Analysed({
 
         <div className="rounded-xl border border-border bg-surface p-4">
           <div className="flex items-baseline justify-between gap-4">
-            <h2 className="text-sm font-medium text-fg">Fore-aft balance over the capture</h2>
+            <h2 className="text-sm font-medium text-fg">
+              Fore-aft balance, and the wheel it lands on
+            </h2>
             <p className="text-xs text-fg-subtle">
               Dashed line is the mean. Click to move the playhead.
             </p>
@@ -218,16 +279,31 @@ function Analysed({
               com2bb={balance.com2bb}
               mean={balance.mean}
               frame={playback.frame}
+              bike={bike}
               onSeek={playback.seek}
               className="mt-3 h-56 w-full"
             />
           </Suspense>
+          <div className="mt-3 flex flex-wrap items-baseline gap-x-8 gap-y-2 border-t border-border pt-3">
+            <Stat
+              label="Rider load, front wheel"
+              value={`${wheels.frontMass.toFixed(1)} kg — ${(wheels.front * 100).toFixed(0)}%`}
+            />
+            <Stat
+              label="Rider load, rear wheel"
+              value={`${wheels.rearMass.toFixed(1)} kg — ${(wheels.rear * 100).toFixed(0)}%`}
+            />
+            <p className="max-w-md text-xs text-fg-subtle">
+              The rider only, and static: the bicycle&rsquo;s own mass is not in the capture, and
+              these are the loads from where the mass sits rather than from throwing it about.
+            </p>
+          </div>
         </div>
       </div>
 
       <aside className="space-y-4">
         <Card title="View">
-          <ViewControls plane={orbit.plane} onSelect={orbit.goTo} />
+          <ViewControls detents={detents} plane={orbit.plane} onSelect={orbit.goTo} />
           <RiderLegend className="mt-3 border-t border-border pt-3 text-xs" />
         </Card>
 
@@ -257,6 +333,17 @@ function Analysed({
           </p>
         </Card>
 
+        <Card title="Mechanical energy of the centre of mass">
+          <EnergyPanel energy={energy} from={stroke.from} to={stroke.to} frame={playback.frame} />
+          <p className="mt-3 text-xs text-fg-subtle">
+            One revolution, the one the playhead is in. Two rises per turn of the cranks, because
+            the rider lifts on each leg in turn. The kinetic term is tiny beside the potential one:
+            a seated rider is not throwing their mass around, they are lifting it — and the legs
+            doing the lifting move relative to the centre of mass, so their energy is not counted
+            here at all.
+          </p>
+        </Card>
+
         <Card title={`Knee tracking — ${travel.side} (measured)`}>
           <div className="flex gap-4">
             <KneePanel travel={travel} frame={playback.frame} className="size-32 shrink-0" />
@@ -280,8 +367,15 @@ function Analysed({
           <QualityPanel findings={findings} />
         </Card>
 
-        <Card title="Rider">
-          <ParameterPanel params={params} onChange={onParams} />
+        <Card title="Assumptions">
+          <ParameterPanel
+            params={params}
+            onChange={onParams}
+            bike={bike}
+            onBike={onBike}
+            onReset={onReset}
+            changed={changed}
+          />
         </Card>
       </aside>
     </div>
@@ -302,20 +396,29 @@ function Headline({ balance, cadence, side }: { balance: number; cadence: number
       </div>
       <dl className="flex gap-8">
         <Stat label="Cadence" value={`${cadence.toFixed(0)} rpm`} />
-        <Stat label="Measured side" value={side} />
+        <Stat label="Measured side" value={sentenceCase(side)} />
       </dl>
     </div>
   );
 }
 
+/*
+ * No `capitalize` on the value. It was there to turn the measured side from
+ * "right" into "Right", and it was also turning "85 rpm" into "85 Rpm" and
+ * "22 mm" into "22 Mm" — which is a megametre. A CSS rule cannot tell a word
+ * from a unit, so the one value that needs a capital gets one where it is
+ * written.
+ */
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <dt className="text-xs text-fg-subtle">{label}</dt>
-      <dd className="mt-0.5 text-sm tabular-nums text-fg capitalize">{value}</dd>
+      <dd className="mt-0.5 text-sm tabular-nums text-fg">{value}</dd>
     </div>
   );
 }
+
+const sentenceCase = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Peak-to-peak spread, the plain-language way to say how far something moved. */
 function range(values: Float64Array): number {

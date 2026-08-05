@@ -113,9 +113,23 @@ describe('AnalyserPage', () => {
 
   it('reports capture quality, passes included', async () => {
     loadCapture();
-    expect(await screen.findByText('Fitted crank length')).toBeInTheDocument();
+    expect(await screen.findByText('Crank length')).toBeInTheDocument();
     expect(screen.getByText('Pedal revolutions')).toBeInTheDocument();
     expect(screen.getByText('Marker tracking')).toBeInTheDocument();
+  });
+
+  /*
+   * Cranks are made in 2.5 mm steps, so a fitted 173.4 is a 172.5 crank plus
+   * error. Reporting the raw fit alone claims a precision the circle fit does
+   * not have; reporting only the rounded value hides how far off it was, which
+   * is the part that says whether to trust the bottom bracket underneath it.
+   */
+  it('reports the crank as a length that exists, with the raw fit beside it', async () => {
+    loadCapture();
+    await screen.findByText('Crank length');
+    expect(
+      screen.getByText(/^1(65|67\.5|70|72\.5|75|77\.5|80) mm \(fitted \d+\.\d\)$/),
+    ).toBeInTheDocument();
   });
 
   /*
@@ -156,6 +170,85 @@ describe('AnalyserPage', () => {
     expect(
       screen.getByRole('img', { name: /whole-body centre of mass, magnified/i }),
     ).toBeInTheDocument();
+  });
+
+  /*
+   * The fore-aft millimetres are the measurement; the wheel split is what a
+   * frame designer or a fitter actually acts on. It has to be on the page, in
+   * kilograms as well as percent, and it has to say out loud that the bicycle's
+   * own mass is not in it — otherwise it reads as a full weight distribution.
+   */
+  it('reports what each wheel is carrying', async () => {
+    loadCapture();
+    expect(await screen.findByText('Rider load, front wheel')).toBeInTheDocument();
+    expect(screen.getByText('Rider load, rear wheel')).toBeInTheDocument();
+    expect(screen.getByText(/rider only, and static/i)).toBeInTheDocument();
+  });
+
+  it('moves the wheel split when the bicycle underneath the rider changes', async () => {
+    loadCapture();
+    const label = await screen.findByText('Rider load, front wheel');
+    const before = label.nextElementSibling?.textContent;
+
+    fireEvent.change(screen.getByLabelText(/wheelbase/i), { target: { value: '1120' } });
+
+    await waitFor(() => expect(label.nextElementSibling?.textContent).not.toBe(before));
+  });
+
+  it('puts the centre of mass energy in joules, and says what it leaves out', async () => {
+    loadCapture();
+    expect(
+      await screen.findByRole('img', { name: /mechanical energy of the centre of mass/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Potential')).toBeInTheDocument();
+    expect(screen.getByText(/not counted here at all/i)).toBeInTheDocument();
+  });
+
+  /*
+   * The parameters are assumptions to be pushed on, which only works if pushing
+   * on them is reversible. Without a way back, a fitter who has dragged four
+   * sliders has no idea what the capture actually said.
+   */
+  it('offers a way back to the values the capture was read with', async () => {
+    const user = loadCapture();
+    await screen.findByText(/forward of the bottom bracket/i);
+    const reset = screen.getByRole('button', { name: 'Reset' });
+    expect(reset).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText(/sacral angle/i), { target: { value: '70' } });
+    const moved = headline();
+    expect(reset).toBeEnabled();
+
+    await user.click(reset);
+    await waitFor(() => expect(headline()).not.toBe(moved));
+    expect(reset).toBeDisabled();
+  });
+
+  /*
+   * The head carries no marker at all, so its angle is the least defensible
+   * number in the model. Exposing it is the honest move only if it reaches the
+   * answer.
+   */
+  it('lets the head pitch be argued with, and the answer follows', async () => {
+    loadCapture();
+    await screen.findByText(/forward of the bottom bracket/i);
+    const before = headline();
+
+    fireEvent.change(screen.getByLabelText(/head pitch/i), { target: { value: '20' } });
+
+    await waitFor(() => expect(headline()).not.toBe(before));
+  });
+
+  /*
+   * A capture is of one specific person. Sliders asking whether they might have
+   * had different shoulders are not questions anyone can answer, and they were
+   * crowding out the four that change the reading.
+   */
+  it('does not offer to guess at measurements of the rider in front of you', async () => {
+    loadCapture();
+    await screen.findByText(/forward of the bottom bracket/i);
+    expect(screen.queryByLabelText(/shoulder breadth/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/hip breadth/i)).not.toBeInTheDocument();
   });
 
   it('turns down a file that is not a capture', async () => {

@@ -275,6 +275,7 @@ describe('buildBodyModel — parameters', () => {
       sex: 'male',
       mass: 78.05,
       sacralAngle: 54.0,
+      headTilt: 0,
       shWidth: 411.0,
       hpWidth: 296.0,
       shoeMass: 1.0,
@@ -298,6 +299,47 @@ describe('buildBodyModel — parameters', () => {
     expect(flat.lowerTrunk.y[0]).not.toBeCloseTo(steep.lowerTrunk.y[0]!, 3);
     // A steeper sacrum drops the lower trunk further below the hip. Up is -y.
     expect(steep.lowerTrunk.y[0]!).toBeLessThan(flat.lowerTrunk.y[0]!);
+  });
+
+  /*
+   * The head is eight percent of body mass placed by a regression fitted from
+   * video of other people, and it is the one segment with no marker anywhere
+   * near it. The offset has to reach the geometry or the slider is a placebo —
+   * and it has to leave the *shape* of the fit alone, because the part that is
+   * real is the head coming up as the trunk does.
+   */
+  it('tucks the head forward when the pitch offset is raised', () => {
+    const level = buildBodyModel(pose, rs, resolveParams({ headTilt: 0 }));
+    const tucked = buildBodyModel(pose, rs, resolveParams({ headTilt: 15 }));
+    const lifted = buildBodyModel(pose, rs, resolveParams({ headTilt: -15 }));
+    /*
+     * Forward is +x once the model is in its own coordinates, whichever way the
+     * file faced. That normalisation is the reason the offset carries a sign
+     * correction; this is the assertion that would have caught its absence.
+     */
+    expect(tucked.head.x[0]!).toBeGreaterThan(level.head.x[0]!);
+    expect(lifted.head.x[0]!).toBeLessThan(level.head.x[0]!);
+  });
+
+  it('offsets the fitted head angle rather than replacing it', () => {
+    const level = buildBodyModel(pose, rs, resolveParams({ headTilt: 0 }));
+    const tucked = buildBodyModel(pose, rs, resolveParams({ headTilt: 10 }));
+    // A rotation about the shoulder: the neck does not get longer.
+    const reach = (m: BodyModel, i: number) => {
+      const sh = m.measuredSide === 'R' ? m.right.sh : m.left.sh;
+      return Math.hypot(m.head.x[i]! - sh.x[i]!, m.head.y[i]! - sh.y[i]!);
+    };
+    // The head still tracks the trunk, so the two differ by a constant angle
+    // rather than by an amount that wanders over the capture.
+    const angleAt = (m: BodyModel, i: number) => {
+      const sh = m.measuredSide === 'R' ? m.right.sh : m.left.sh;
+      return Math.atan2(m.head.y[i]! - sh.y[i]!, m.head.x[i]! - sh.x[i]!);
+    };
+    const first = angleAt(tucked, 0) - angleAt(level, 0);
+    for (const i of [10, 100, 300]) {
+      expect(reach(tucked, i)).toBeCloseTo(reach(level, i), 9);
+      expect(angleAt(tucked, i) - angleAt(level, i)).toBeCloseTo(first, 9);
+    }
   });
 
   it('widens the body when the breadths change', () => {
