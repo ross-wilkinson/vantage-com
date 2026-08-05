@@ -31,6 +31,7 @@ Sections are added as milestones land. Nothing is written in advance.
 - [Part 7 — The parser (M3)](#part-7--the-parser-m3)
 - [Part 8 — Resampling (M4)](#part-8--resampling-m4)
 - [Part 9 — The body model (M5)](#part-9--the-body-model-m5)
+- [Part 10 — Finding the bottom bracket (M6)](#part-10--finding-the-bottom-bracket-m6)
 - [Glossary](#glossary)
 
 ---
@@ -904,6 +905,104 @@ cost about a line each.
 
 ---
 
+## Part 10 — Finding the bottom bracket (M6)
+
+The centre of mass is now a position in the capture's own coordinate frame,
+which is an arbitrary origin somewhere in the room. To be useful it has to be
+stated **relative to the bike** — specifically to the bottom bracket, the axle
+the cranks turn on and the one genuinely fixed point of the whole machine.
+
+Vantage doesn't record it. But the pedal spindle orbits it once per revolution,
+so fit a circle to the spindle's path and the centre is the bottom bracket.
+
+This is my favourite part of the model, because the geometry gives you something
+for free.
+
+### The free sanity check
+
+The fit returns a centre *and* a radius. We only need the centre. But the radius
+is the crank length — and cranks come in a handful of standard sizes between 165
+and 175 mm.
+
+So there is a quantity the pipeline produces, doesn't use, and can be checked
+against the physical world. If the spindle offset were applied in the wrong
+frame, or the marker coordinates were scaled wrongly, or the foot-to-heel vector
+were reversed, the centre would move somewhere plausible-looking and nothing
+would complain — but the radius would come out as 300 mm, or 40. There is a test
+asserting it lands between 160 and 185.
+
+**The general principle, and it generalises well beyond this project:** when a
+calculation is over-determined, don't discard the surplus. The parts of a result
+you don't need are often the only independent check you have on the parts you
+do. Look for them.
+
+### Decision: Pratt's fit, not the obvious one
+
+The obvious algebraic circle fit (Kåsa) minimises a convenient algebraic
+quantity and has a closed-form solution. It is also badly biased when the points
+cover only part of a circle — it pulls the radius in.
+
+A full pedal stroke *is* a complete circle, so on clean data Kåsa and Pratt
+agree and the simpler one would do. Pratt earns its place on the captures where
+that doesn't hold: a rider who stops pedalling partway through, or a foot marker
+that drops out through part of the stroke, leaves an arc. There is a test fitting
+a quarter arc and recovering the radius to six decimal places.
+
+**What I didn't choose.** A true geometric fit — minimising the actual distance
+from each point to the circle — is more accurate again, but needs iteration from
+a starting guess and can fail to converge. Pratt is what the MATLAB used, it's
+closed-form apart from one well-behaved Newton solve, and the fixtures are stated
+against it.
+
+### Decision: test the maths against trigonometry, not the fixtures
+
+Same principle as the spline in M4, applied again. The fixture tests prove the
+TypeScript agrees with the Python. The circle-fit tests construct circles from
+`sin` and `cos` with a known centre and radius, and check the fit recovers them.
+
+That oracle has nothing to do with the algorithm being tested. It also catches a
+class of error the fixtures structurally cannot: both implementations sharing a
+misunderstanding. Two more in the same spirit — the fit is unchanged by
+translating the data, and unchanged by rotating it. Those are true of *any*
+correct circle fit, and they need no reference implementation to state.
+
+### A numerical detail: centre the data first
+
+The moments the fit is built from involve differences of similar large numbers.
+Marker coordinates sit hundreds of millimetres from the origin, and squaring them
+makes it worse — so the fit subtracts the centroid, works near zero, and adds it
+back at the end.
+
+This is the same family of problem as the compensated summation in M4:
+**catastrophic cancellation**, where subtracting two nearly equal large numbers
+throws away most of the significant digits of the answer. The fix is nearly
+always the same shape — move the origin to where the data is.
+
+There's a test for it: fitting a circle centred at (−4241.5, 4005.1), which is
+where the real data lives.
+
+### Decision: one `analyse()` function over the whole pipeline
+
+`src/model/analyse.ts` runs all five stages and returns every intermediate:
+
+```
+text → parse → resample → body model → centre of mass → bottom bracket
+```
+
+**Why.** The UI needs a single thing to call, and the viewer needs the
+intermediates to draw — the skeleton, the spindle path, the segment centres.
+Returning them all costs nothing (they already exist) and means the drawing code
+never recomputes anything.
+
+**Why not compute lazily**, only what the UI asks for? Because the stages are
+strictly sequential and the whole chain runs in a few milliseconds. Laziness
+would buy nothing and add a way for the display to disagree with the number.
+
+The wiring is stated once, in one place, and the pipeline test asserts that every
+parameter a fitter can change actually reaches the answer.
+
+---
+
 ## Glossary
 
 | Term               | What it means here                                                                       |
@@ -927,5 +1026,5 @@ cost about a line each.
 
 ---
 
-_Sections for M6 (bottom bracket), M7 (UI and animation) and M8 (deployment) are
-added as each lands._
+_Sections for M7 (UI and animation) and M8 (deployment) are added as each
+lands._

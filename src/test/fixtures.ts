@@ -57,7 +57,10 @@ export interface PoseFixture {
     /** All sixteen modelled markers. Unsuffixed is left, `_r` is right. */
     markers: Record<SideMarkerName, [number, number, number][]>;
     virtual: Record<VirtualName, [number, number, number][]>;
+    /** Pedal spindle path, fore-aft and vertical only. */
+    spindle: [number, number][];
     com3d: [number, number, number][];
+    com2bb: number[];
   };
   /**
    * Summary statistics over the **complete** series, not just the sampled
@@ -66,7 +69,10 @@ export interface PoseFixture {
   stats: {
     resampled: Record<MarkerName, Stats3>;
     markers: Record<SideMarkerName, Stats3>;
+    /** Two-column: the reference emits pairs for the spindle, not triples. */
+    spindle: { n: number; mean: [number, number]; min: [number, number]; max: [number, number] };
     com3d: Stats3;
+    com2bb: Stats1;
     trunkLength: Stats1;
   };
   scalars: {
