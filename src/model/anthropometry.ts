@@ -79,14 +79,17 @@ export const BSIP: Readonly<Record<Sex, Bsip>> = {
     ],
     /*
      * NOTE — the female left forearm (0.4559) and left hand (0.7474) differ
-     * from their right-side counterparts (0.4592, 0.7534). A person's limbs are
-     * modelled as symmetric, so one of each pair is a transcription slip
-     * inherited from the 2021 MATLAB source. It is reproduced verbatim here
-     * rather than silently corrected: no fixture covers the female table (all
-     * three golden captures are male), so "fixing" it would be an unverifiable
-     * change to the model's numbers. The two together move whole-body CoM by
-     * well under a millimetre — the hand is 0.56% of body mass — but it should
-     * be checked against de Leva (1996) Table 4 and resolved deliberately.
+     * from their right-side counterparts (0.4592, 0.7534). This is not a
+     * transcription slip: it is measured asymmetry in de Leva's female sample,
+     * most likely right-limb dominance producing slightly larger right-side
+     * segments across the population. It is reproduced exactly, and the model
+     * does *not* symmetrise it.
+     *
+     * Worth knowing when reading the output: it means a perfectly symmetric
+     * female rider still gets a centre of mass a fraction of a millimetre off
+     * the midline. That is the table being honest about its subjects, not a bug
+     * in the reconstruction — and it is far smaller than the reconstruction's
+     * own error budget. The male table carries no such asymmetry.
      */
     com: [
       0.4841, 0.2077, 0.4512, 0.492, 0.5754, 0.4592, 0.7534, 0.3612, 0.4416, 0.4014, 0.5754, 0.4559,

@@ -396,19 +396,39 @@ def vantage_com(
     # -- contralateral z ------------------------------------------------------ #
     # Only one side is measured, so the far side is mirrored across the body at
     # shoulder / hip breadth. Trunk midline sits half a shoulder width across.
+    #
+    # CORRECTED: the reconstructed limb's lateral excursion is read at its OWN
+    # crank phase. MATLAB (and this reference before 2026-08) took the far side's
+    # fore-aft and vertical coordinates from half a revolution earlier -- the
+    # whole point of the phase shift -- but mirrored its LATERAL coordinate from
+    # the measured side at the current instant, i.e. the opposite phase. A knee
+    # that tracks toward the midline on the downstroke had its reconstructed
+    # partner do the same thing on the upstroke, putting the two close to
+    # anti-phase: up to 28 mm of error against a true excursion of about 30 mm.
+    # See docs/M0-reconciliation.md section 7.
+    #
+    # The pelvis and thorax are each ONE rigid body, so the far hip and shoulder
+    # still sit across from the near ones at the current instant. Only the limb
+    # offsets relative to those landmarks are phase-dependent, and it is only
+    # those that move.
     near, far = ("_r", "") if right else ("", "_r")
     sh_z = P["sh" + near][:, 2].copy()
     hp_z = P["hp" + near][:, 2].copy()
+
+    # The far window's own-phase z, captured before the assignments below
+    # overwrite it -- these arrays are both the source and the destination.
+    far_sh_z = P["sh" + far][:, 2].copy()
+    far_hp_z = P["hp" + far][:, 2].copy()
 
     for v in (hd, mt, lt):
         v[:, 2] = sh_z - sh_width / 2.0
 
     P["sh" + far][:, 2] = sh_z - sh_width
     for m in ("el", "wr"):
-        P[m + far][:, 2] = sh_z - sh_width - (P[m + near][:, 2] - sh_z)
+        P[m + far][:, 2] = sh_z - sh_width - (P[m + far][:, 2] - far_sh_z)
     P["hp" + far][:, 2] = hp_z - hp_width
     for m in ("kn", "an", "he", "ft"):
-        P[m + far][:, 2] = hp_z - hp_width - (P[m + near][:, 2] - hp_z)
+        P[m + far][:, 2] = hp_z - hp_width - (P[m + far][:, 2] - far_hp_z)
 
     # -- to left-side Vantage coordinates ------------------------------------- #
     # Left view (X,Y,Z) == right view (-X,Y,-Z).

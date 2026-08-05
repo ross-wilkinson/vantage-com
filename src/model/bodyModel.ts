@@ -224,18 +224,39 @@ export function buildBodyModel(
   // ---- the reconstructed side, across the body --------------------------- //
 
   /*
-   * Lateral position is the one thing the phase shift cannot supply: both
-   * windows carry the *measured* side's z. So the far side is placed by
-   * reflection — across the shoulders at biacromial breadth for the arms,
-   * across the hips at bi-iliac breadth for the legs — and the trunk midline
-   * sits half a shoulder width across.
+   * The far side is placed by reflection — across the shoulders at biacromial
+   * breadth for the arms, across the hips at bi-iliac breadth for the legs —
+   * and the trunk midline sits half a shoulder width across.
    *
-   * Reading only from `measured` and writing only to `mirrored` is what makes
-   * this safe; they are distinct arrays because `window` copied.
+   * What is reflected is each limb marker's *offset* from its own proximal
+   * landmark, and that offset is read at the reconstructed side's own crank
+   * phase. The distinction is the whole substance of this block:
+   *
+   *   - The pelvis and thorax are each one rigid body. There is only one of
+   *     each, so the far hip and shoulder sit across from the near ones at the
+   *     current instant. `shZ` and `hpZ` come from `measured`.
+   *   - A limb's lateral excursion is phase-dependent. A knee that tracks
+   *     toward the midline on the downstroke must have its reconstructed
+   *     partner do the same on *its* downstroke. Those offsets come from
+   *     `mirrored`, which is the same signal half a revolution earlier —
+   *     the same window its x and y already come from.
+   *
+   * The 2021 MATLAB, and this port until the model was corrected, took the
+   * offsets from `measured` — the opposite phase — which put the reconstructed
+   * leg's side-to-side motion close to anti-phase: up to 32 mm of error against
+   * a true excursion of about 30 mm. It never showed up in the headline number
+   * because `com2bb` is fore-aft only.
+   *
+   * `mirrored` is both source and destination here, so each frame's own-phase
+   * landmarks are taken into locals before anything is written back. Reading a
+   * marker's own `z` in place is safe only because every read at index `i`
+   * precedes the write at index `i`.
    */
   for (let i = 0; i < n; i += 1) {
     const shZ = measured.sh.z[i]!;
     const hpZ = measured.hp.z[i]!;
+    const lagShZ = mirrored.sh.z[i]!;
+    const lagHpZ = mirrored.hp.z[i]!;
 
     const midline = shZ - shWidth / 2;
     head.z[i] = midline;
@@ -243,14 +264,14 @@ export function buildBodyModel(
     lowerTrunk.z[i] = midline;
 
     mirrored.sh.z[i] = shZ - shWidth;
-    mirrored.el.z[i] = shZ - shWidth - (measured.el.z[i]! - shZ);
-    mirrored.wr.z[i] = shZ - shWidth - (measured.wr.z[i]! - shZ);
+    mirrored.el.z[i] = shZ - shWidth - (mirrored.el.z[i]! - lagShZ);
+    mirrored.wr.z[i] = shZ - shWidth - (mirrored.wr.z[i]! - lagShZ);
 
     mirrored.hp.z[i] = hpZ - hpWidth;
-    mirrored.kn.z[i] = hpZ - hpWidth - (measured.kn.z[i]! - hpZ);
-    mirrored.an.z[i] = hpZ - hpWidth - (measured.an.z[i]! - hpZ);
-    mirrored.he.z[i] = hpZ - hpWidth - (measured.he.z[i]! - hpZ);
-    mirrored.ft.z[i] = hpZ - hpWidth - (measured.ft.z[i]! - hpZ);
+    mirrored.kn.z[i] = hpZ - hpWidth - (mirrored.kn.z[i]! - lagHpZ);
+    mirrored.an.z[i] = hpZ - hpWidth - (mirrored.an.z[i]! - lagHpZ);
+    mirrored.he.z[i] = hpZ - hpWidth - (mirrored.he.z[i]! - lagHpZ);
+    mirrored.ft.z[i] = hpZ - hpWidth - (mirrored.ft.z[i]! - lagHpZ);
   }
 
   // ---- into left-side coordinates ---------------------------------------- //

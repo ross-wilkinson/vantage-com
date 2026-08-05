@@ -252,3 +252,88 @@ cannot be the acceptance target, because they carry the trunk-length bug.
   segment endpoints given markers).
 - **M5** owns the trunk-length fix and the revision note.
 - **M7** exposes head angle as a parameter.
+
+## 7. Defect found during the port: contralateral lateral phase
+
+Found while porting the body model at M5, in both MATLAB and the Python reference.
+
+The reconstructed side of the body is the measured side replayed half a crank
+revolution later. That phase shift is applied to the fore-aft and vertical
+coordinates, which is the whole point of it — but **not to the lateral
+coordinate**. The far limb's sideways offset was mirrored from the measured limb
+at the *current* instant, half a revolution out from the rest of its own body.
+
+Concretely: a knee that tracks toward the midline on the downstroke had its
+reconstructed partner do the same thing on the *upstroke*. The two legs were
+close to anti-phase laterally while being correctly anti-phase in every other
+axis.
+
+### Why it went unnoticed for five years
+
+`com2bb`, the number the tool exists to report, is **fore-aft only**. The defect
+lives entirely in *z*. Nothing in the published results, and nothing in the
+MATLAB validation, ever read the affected axis. It became visible here only
+because the port asserted a property nobody had asserted before — that the left
+and right thigh must measure the same length — and that assertion failed by
+0.07 mm.
+
+That is the general lesson worth recording: the bug was reachable only from a
+*property* test. No amount of comparing outputs against the reference would have
+found it, because the reference had it too.
+
+### Decision (Ross, 2026-08-05)
+
+**Fix it, in the reference as well as the port, and regenerate the fixtures.**
+
+> "if there is movement of the knee toward the midline during the downstroke,
+> that should also happen on the mirrored side during its downstroke not
+> upstroke."
+
+Fixing the reference rather than the port alone matters: had only the TypeScript
+changed, every affected fixture assertion would have become a documented
+exception, and the fixtures would have stopped being an acceptance target.
+
+The corrected rule distinguishes two things the old code conflated:
+
+| quantity | phase | why |
+|---|---|---|
+| far hip, far shoulder | **current instant** | the pelvis and thorax are each one rigid body; there is only one of each |
+| far limb offsets from those landmarks | **own phase** (source frame `i`) | limb excursion is phase-dependent, and this is the frame its *x* and *y* already come from |
+
+Getting that split the other way round would swing the whole trunk — over 40% of
+body mass — side to side once per revolution.
+
+### Effect, measured on the three golden fixtures
+
+Regeneration changed **only** the reconstructed side's *z*. Fore-aft and vertical
+are bit-identical, as are the pedal spindle path, the bottom-bracket fit, the
+crank length, and every `com2bb` value.
+
+| quantity | change |
+|---|---|
+| reconstructed knee, lateral | RMS 10.1–16.6 mm, max 31.8 mm (own excursion 17–50 mm) |
+| whole-body CoM, lateral, per frame | RMS 0.6–2.3 mm, max 3.8 mm (signal SD 5.5–7.5 mm) |
+| whole-body CoM, lateral, mean | < 0.03 mm |
+| `com2bb` (all frames, all fixtures) | **unchanged** |
+| `fixtures/index.json` headline numbers | **unchanged** |
+
+The CoM moves far less than the knee because the trunk, which dominates the mass,
+is not phase-dependent and does not move at all.
+
+Pinned by `reflects the reconstructed knee at its own crank phase, not the
+measured one` and `places the reconstructed pelvis and thorax at the current
+instant` in `src/model/bodyModel.test.ts`. Both assert the corrected behaviour
+*and* that it differs measurably from the old, so a regression fails rather than
+passing quietly.
+
+## 8. Not a defect: female segment-CoM asymmetry
+
+The female CoM table has a left forearm (0.4559) and left hand (0.7474) differing
+from their right-side counterparts (0.4592, 0.7534), in a model that otherwise
+treats limbs as mirror images. Flagged during the port as a suspected
+transcription slip.
+
+**It is not.** This is measured asymmetry in de Leva's female sample, most likely
+right-limb dominance producing slightly larger right-side segments across the
+population (Ross, 2026-08-05). Reproduced exactly; the model does not symmetrise
+it. The male table carries no equivalent asymmetry.

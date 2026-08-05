@@ -189,12 +189,13 @@ describe('buildBodyModel — reconstructing the unseen side', () => {
   });
 
   /*
-   * The reconstruction writes the far side's lateral coordinate from the near
-   * side's. Because the two windows overlap, sharing storage instead of copying
-   * would let those writes land back in the samples still to be read — the
-   * mistake the Python reference guards against with an explicit `.copy()`. A
-   * corrupted near side would still produce a smooth, plausible-looking
-   * trajectory, so it is worth an assertion rather than a comment alone.
+   * The mirroring reads the near side's shoulder and hip and writes the far
+   * side's whole limb. Because the two windows are offset reads of one signal,
+   * sharing storage instead of copying would let those writes land back in
+   * samples still to be read — the mistake the Python reference guards against
+   * with an explicit `.copy()`. A corrupted near side would still produce a
+   * smooth, plausible-looking trajectory, so it is worth an assertion rather
+   * than a comment alone.
    */
   it('leaves the measured side untouched by the mirroring', () => {
     for (const marker of MARKERS) {
@@ -207,55 +208,58 @@ describe('buildBodyModel — reconstructing the unseen side', () => {
     }
   });
 
-  it('reconstructs the knee by reflecting it about the hip line', () => {
-    for (let i = 0; i < model.time.length; i += 1) {
-      const hipOffset = measured.kn.z[i]! - measured.hp.z[i]!;
-      const mirroredOffset = reconstructed.kn.z[i]! - reconstructed.hp.z[i]!;
-      expect(mirroredOffset).toBeCloseTo(-hipOffset, 9);
-    }
-  });
-
   /*
-   * KNOWN INCONSISTENCY, pinned here rather than fixed. Do not "correct" this
-   * without reading docs/M0-reconciliation.md and regenerating the fixtures.
+   * The phase-consistency assertion, and the reason this test file is worth
+   * reading before touching the mirroring. The reconstructed leg's lateral
+   * offset from its hip is the measured leg's offset when the measured leg was
+   * at *this* leg's crank phase — source frame `i`, the same frame its fore-aft
+   * and vertical coordinates already come from — reflected across the midline.
    *
-   * The reconstructed side gets its fore-aft and vertical coordinates from the
-   * measured side half a crank revolution earlier — that is the whole point of
-   * the phase shift. But its *lateral* coordinate is mirrored from the measured
-   * side at the current instant, which is the opposite phase. So the
-   * reconstructed leg's sideways position belongs to a different part of the
-   * pedal stroke than the rest of it.
-   *
-   * It is inherited from the 2021 MATLAB source and reproduced faithfully
-   * because the golden fixtures are the acceptance target for this port; making
-   * the model disagree with its own reference is not a change to slip in
-   * alongside a port. Measured on the fixtures, taking the lateral coordinate
-   * at the leg's own phase instead would move the knee by up to 28 mm against a
-   * true lateral excursion of about 30 mm, and shift the lateral centre of mass
-   * by up to 12 mm per frame (RMS 7.7 mm, against a signal whose own standard
-   * deviation is 7.9 mm).
-   *
-   * What it does *not* touch: the mean lateral CoM moves by under 0.15 mm, and
-   * `com2bb` — the number this tool exists to report — is fore-aft only and is
-   * completely unaffected. The frontal-plane knee panel reads the measured side
-   * only, for this reason among others.
+   * The 2021 MATLAB took that offset at source frame `i + delay` instead: the
+   * measured leg's position at the current instant, which is half a revolution
+   * out. A knee tracking toward the midline on the downstroke had its
+   * reconstructed partner do the same on the upstroke. The second assertion
+   * below is what makes this test load-bearing rather than a tautology — it
+   * pins that the two really are different, so a regression to the old
+   * behaviour fails here instead of passing quietly.
    */
-  it('takes the reconstructed lateral coordinate at the measured phase, not its own', () => {
+  it('reflects the reconstructed knee at its own crank phase, not the measured one', () => {
     let worst = 0;
     for (let i = 0; i < model.time.length; i += 1) {
       const built = reconstructed.kn.z[i]! - reconstructed.hp.z[i]!;
 
-      // What it is: the mirror of the measured leg *now* (source frame i+delay).
-      const atMeasuredPhase = -(measured.kn.z[i]! - measured.hp.z[i]!);
-      expect(built).toBeCloseTo(atMeasuredPhase, 9);
-
-      // What a phase-consistent model would use: the mirror of the measured leg
-      // when it was at this leg's own crank phase (source frame i).
+      // Source frame `i` — the reconstructed leg's own phase.
       const atOwnPhase = -(rs.markers.kn.z[i]! - rs.markers.hp.z[i]!) * forward;
-      worst = Math.max(worst, Math.abs(built - atOwnPhase));
+      expect(built).toBeCloseTo(atOwnPhase, 9);
+
+      // Source frame `i + delay` — the measured leg now, half a revolution out.
+      const atMeasuredPhase = -(measured.kn.z[i]! - measured.hp.z[i]!);
+      worst = Math.max(worst, Math.abs(built - atMeasuredPhase));
     }
-    // The two are not interchangeable — this is a real difference, not rounding.
     expect(worst).toBeGreaterThan(10);
+  });
+
+  /*
+   * The pelvis and thorax are single rigid bodies, so they have no near and far
+   * phase to choose between: the far hip sits across from the near hip at the
+   * current instant. Only limb offsets are phase-dependent. Getting this the
+   * other way round would swing the whole trunk — over 40% of body mass — from
+   * side to side once per revolution.
+   */
+  it('places the reconstructed pelvis and thorax at the current instant', () => {
+    let phaseDifference = 0;
+    for (let i = 0; i < model.time.length; i += 1) {
+      // Derived from the measured landmark now — source frame `i + delay`.
+      const now = rs.markers.hp.z[i + model.delay]!;
+      expect(reconstructed.hp.z[i]).toBeCloseTo((now - params.hpWidth) * forward, 9);
+      expect(reconstructed.sh.z[i]).toBeCloseTo(
+        (rs.markers.sh.z[i + model.delay]! - params.shWidth) * forward,
+        9,
+      );
+      phaseDifference = Math.max(phaseDifference, Math.abs(now - rs.markers.hp.z[i]!));
+    }
+    // Not a tautology: the two windows genuinely disagree about where the hip is.
+    expect(phaseDifference).toBeGreaterThan(1);
   });
 });
 
