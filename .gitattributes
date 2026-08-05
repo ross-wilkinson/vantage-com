@@ -1,0 +1,24 @@
+# Auto-detect text files and normalise to LF in the repository.
+* text=auto
+
+# Source and data formats that are definitely text. .pose is XML despite the
+# extension, so without this git may guess wrong on an unusual capture.
+*.pose   text
+*.xml    text
+*.csv    text
+*.json   text
+*.md     text
+*.m      text
+*.py     text
+*.ts     text eol=lf
+*.tsx    text eol=lf
+
+# Binary. Marked explicitly so LF normalisation can never corrupt them -- the
+# .mat workspaces in particular are zlib-compressed and would not survive it.
+*.mat    binary
+*.mp4    binary
+*.png    binary
+*.xlsx   binary
+*.pptx   binary
+*.mlx    binary
+*.doc    binary

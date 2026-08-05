@@ -1,0 +1,17 @@
+[
+ {
+  "name": "kx-aero-1-left",
+  "source": "KX Pose files/aero 1 (Left).pose",
+  "com2bbMean": 136.681003
+ },
+ {
+  "name": "kx-hoods-2-right",
+  "source": "KX Pose files/hoods 2 (Right).pose",
+  "com2bbMean": 62.324281
+ },
+ {
+  "name": "ud-drops-right",
+  "source": "UD Pose files/Drops (Right).pose",
+  "com2bbMean": 88.944466
+ }
+]

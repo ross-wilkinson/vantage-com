@@ -1,0 +1,30 @@
+# Node / Vite
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.local
+
+# Python (reference implementation tooling)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# MATLAB
+*.asv
+*.slxc
+
+# Editors
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# OS artefacts. This repo was originally authored on macOS and carried .DS_Store
+# and Icon\r files that could not be checked out on Windows at all.
+.DS_Store
+._*
+Icon?
+Thumbs.db
+Desktop.ini
