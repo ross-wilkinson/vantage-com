@@ -37,13 +37,40 @@ export interface PoseFixture {
   };
   /** Full per-marker `[time, x, y, z]` rows, every frame — not sampled. */
   parsed: Record<MarkerName, [number, number, number, number][]>;
+  params: {
+    rate: number;
+    resampleMethod: 'cubic' | 'linear';
+  };
+  /** Every `stride`-th frame of each stage. */
+  stride: number;
+  samples: {
+    resampled: Record<MarkerName, [number, number, number][]>;
+  };
+  /**
+   * Summary statistics over the **complete** series, not just the sampled
+   * frames — so a port with an error between samples cannot pass.
+   */
+  stats: {
+    resampled: Record<MarkerName, Stats3>;
+  };
   scalars: {
+    nResampled: number;
     bbX: number;
     bbY: number;
     crankLength: number;
     com2bbMean: number;
   };
 }
+
+export interface Stats3 {
+  n: number;
+  mean: [number, number, number];
+  min: [number, number, number];
+  max: [number, number, number];
+}
+
+/** Decimal places the fixtures are rounded to by `export_fixtures.py`. */
+export const FIXTURE_PRECISION = 6;
 
 export function fixtureIndex(): FixtureIndexEntry[] {
   return JSON.parse(

@@ -1,20 +1,8 @@
 import { MARKERS, isMarkerName, type MarkerName } from '../model/markers.ts';
+import type { MarkerTrack } from '../model/types.ts';
 import { PoseParseError } from './errors.ts';
 
-/**
- * One marker's trajectory, stored as parallel arrays rather than an array of
- * points. Every downstream stage — resampling, spline fitting, peak finding —
- * works one axis at a time against `time`, so this is the layout they want and
- * it avoids rebuilding a temporary per-axis array on each pass.
- */
-export interface MarkerTrack {
-  /** Seconds since the start of the Vantage session. Strictly increasing. */
-  readonly time: Float64Array;
-  /** Millimetres, in the file's own coordinate frame (see `upward`/`forward`). */
-  readonly x: Float64Array;
-  readonly y: Float64Array;
-  readonly z: Float64Array;
-}
+export type { MarkerTrack };
 
 export interface Pose {
   readonly title: string;
