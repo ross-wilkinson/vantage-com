@@ -1,0 +1,79 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokens.
+ *
+ * This tool is used in bike-fit studios, often on a laptop next to a trainer
+ * under bright light, so light mode is the default rather than an afterthought.
+ * The ramp is background -> surface -> elevated surface -> border, with a single
+ * accent reserved for interactive elements (buttons, links, focus rings).
+ *
+ * Left/right is the load-bearing distinction in this app: a Vantage capture sees
+ * exactly one side of the rider, and the contralateral limbs are synthesised by
+ * phase-shifting half a crank revolution. Measured and mirrored data must never
+ * look alike, so they get their own hue pair -- teal/orange from ColorBrewer's
+ * colourblind-safe qualitative set, deliberately a different hue family from the
+ * accent so "clickable" and "this is the right side" never read as the same
+ * signal.
+ */
+@theme {
+  --color-bg: #f7f8fa;
+  --color-surface: #ffffff;
+  --color-surface-alt: #f1f3f7;
+  --color-surface-hover: #e8ebf1;
+  --color-border: #dde1e9;
+  --color-border-strong: #c2c9d6;
+
+  --color-fg: #1a1f2b;
+  --color-fg-muted: #5c6577;
+  --color-fg-subtle: #8b94a6;
+
+  --color-accent: #3d5afe;
+  --color-accent-hover: #2f47d0;
+  --color-on-accent: #ffffff;
+
+  /* Measured side vs mirrored side. */
+  --color-side-left: #1b9e77;
+  --color-side-right: #d95f02;
+
+  /* Semantic: capture-quality warnings (see docs/trunk-length-revision.md §5). */
+  --color-warn: #b45309;
+  --color-warn-surface: #fef3c7;
+}
+
+@media (prefers-color-scheme: dark) {
+  @theme {
+    --color-bg: #0a0d13;
+    --color-surface: #12161f;
+    --color-surface-alt: #181e2a;
+    --color-surface-hover: #1e2531;
+    --color-border: #242c3a;
+    --color-border-strong: #333d4f;
+
+    --color-fg: #e8ebf1;
+    --color-fg-muted: #98a2b5;
+    --color-fg-subtle: #5c6577;
+
+    --color-accent: #7c8cfa;
+    --color-accent-hover: #94a1fb;
+    --color-on-accent: #0a0d13;
+
+    --color-side-left: #35c99b;
+    --color-side-right: #f5842f;
+
+    --color-warn: #fbbf24;
+    --color-warn-surface: #2c1f06;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background-color: var(--color-bg);
+  color: var(--color-fg);
+  -webkit-font-smoothing: antialiased;
+}

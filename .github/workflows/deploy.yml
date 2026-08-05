@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  # Guards the pseudonymisation. The repo carries rider captures and MATLAB
+  # workspaces; the .mat files are zlib-compressed, so a plain text search
+  # reports them clean while identifying paths are still inside. This decodes
+  # them properly and fails the build on any match.
+  pii:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install scipy
+      - run: python tools/audit_pii.py
+
+  # Only deploys on pushes to main (not on pull requests) — a PR's build is
+  # still validated by the job above, it just doesn't get published.
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [build, pii]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+# One-time manual step (not something this workflow can do for you):
+# repo Settings -> Pages -> Source = "GitHub Actions". Without that, the
+# artifact upload succeeds but nothing serves it.
+#
+# No 404.html shim is needed — the app uses HashRouter (see src/app/App.tsx),
+# so deep links never reach the server as a real path.
