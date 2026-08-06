@@ -57,6 +57,43 @@ export function useOrbit(detents: readonly Detent[]): Orbit {
   const [dragging, setDragging] = useState(false);
   const from = useRef<{ x: number; y: number; camera: Camera } | undefined>(undefined);
 
+  /*
+   * When the planes move, the camera has to move with them.
+   *
+   * `useState(home)` reads its argument once, on the first render, and ignores
+   * it forever after. That is correct for a starting value and wrong for this
+   * one: load a drive-side capture after a non-drive-side one and the sagittal
+   * view is half a turn from where it now belongs, so the camera ends up on the
+   * far side of the new rider — bike pointing backwards, the measured limb
+   * drawn behind the reconstruction invented from it. Which reads, entirely
+   * reasonably, as the previous file's orientation and colouring bleeding into
+   * the new one. Nothing had leaked; one piece of state had simply outlived the
+   * thing it was derived from.
+   *
+   * `detents` is memoised on the capture side alone, so this fires when the
+   * side changes and not when a slider moves. Loading another capture from the
+   * same side deliberately keeps the camera where it was: comparing two riders
+   * from one chosen angle is worth more than the reset.
+   *
+   * The plane travels rather than the angle. Someone reading knee tracking who
+   * loads the next capture wants knee tracking, not to be sent back to
+   * sagittal, so a view sitting on a detent moves to the same detent in the new
+   * set; a view between planes goes home, having named nothing to preserve.
+   *
+   * Adjusted during render rather than in an effect, matching `usePlayback`,
+   * which resets the playhead for the same reason. An effect would render once
+   * with the old camera against the new capture and then correct it — a visible
+   * frame of exactly the bug this fixes.
+   */
+  const [planes, setPlanes] = useState(detents);
+  if (planes !== detents) {
+    setPlanes(detents);
+    const was = nearestDetent(camera, planes);
+    const same =
+      was.distance <= DETENT_SNAP ? detents.find((d) => d.id === was.detent.id) : undefined;
+    setCamera((same ?? detents[0]!).camera);
+  }
+
   const onPointerDown = useCallback(
     (event: PointerEvent<Element>) => {
       // Only the primary button, and never a modified click: those belong to

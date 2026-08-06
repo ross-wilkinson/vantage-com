@@ -196,4 +196,87 @@ describe('useOrbit', () => {
     act(() => result.current.handlers.onKeyDown(key('ArrowRight')));
     expect(result.current.plane).toBeUndefined();
   });
+
+  /*
+   * A capture filmed from the other side puts the sagittal plane half a turn
+   * from where it was. The camera is state, and state initialised from a prop
+   * keeps its first value forever unless something says otherwise — so without
+   * these, loading a drive-side capture after a non-drive-side one left the
+   * camera on the far side of the new rider, with the bike pointing backwards
+   * and the reconstruction drawn over the limb it was invented from.
+   *
+   * It reads as the previous file bleeding into the new one, which is why it is
+   * worth naming precisely: nothing leaks between captures. One piece of state
+   * outlived the thing it was derived from.
+   */
+  describe('when the capture changes sides', () => {
+    const OTHER = detentsFor('right');
+
+    it('follows the planes to where they have moved', () => {
+      const { result, rerender } = renderHook(({ detents }) => useOrbit(detents), {
+        initialProps: { detents: DETENTS },
+      });
+      expect(result.current.camera).toEqual(DETENTS[0]!.camera);
+
+      rerender({ detents: OTHER });
+
+      expect(result.current.camera).toEqual(OTHER[0]!.camera);
+      expect(result.current.plane?.id).toBe('sagittal');
+    });
+
+    /*
+     * The plane travels, not the angle. Someone reading fore-aft travel from
+     * above who loads the next capture wants that view, not to be sent back to
+     * sagittal.
+     *
+     * Checked on the top view rather than the frontal one on purpose. Frontal
+     * is a quarter turn whichever side was filmed, so a test written against it
+     * passes whether or not the camera follows anything — which is the same
+     * trap as the spindle test that named the measured foot and asserted the
+     * left one. The transverse detent genuinely moves with the capture, so it
+     * can tell the two behaviours apart.
+     */
+    it('stays in the plane the viewer had chosen', () => {
+      const { result, rerender } = renderHook(({ detents }) => useOrbit(detents), {
+        initialProps: { detents: DETENTS },
+      });
+      act(() => result.current.goTo(DETENTS[2]!));
+      expect(DETENTS[2]!.camera).not.toEqual(OTHER[2]!.camera);
+
+      rerender({ detents: OTHER });
+
+      expect(result.current.plane?.id).toBe('transverse');
+      expect(result.current.camera).toEqual(OTHER[2]!.camera);
+    });
+
+    /* A camera between planes has named nothing worth preserving. */
+    it('goes home from a free orbit', () => {
+      const { result, rerender } = renderHook(({ detents }) => useOrbit(detents), {
+        initialProps: { detents: DETENTS },
+      });
+      act(() => result.current.handlers.onKeyDown(key('ArrowRight')));
+      expect(result.current.plane).toBeUndefined();
+
+      rerender({ detents: OTHER });
+
+      expect(result.current.camera).toEqual(OTHER[0]!.camera);
+    });
+
+    /*
+     * Another capture from the same side is the same set of planes, so the
+     * camera stays put: comparing two riders from one chosen angle is worth
+     * more than the reset.
+     */
+    it('leaves the camera alone when the planes have not moved', () => {
+      const { result, rerender } = renderHook(({ detents }) => useOrbit(detents), {
+        initialProps: { detents: DETENTS },
+      });
+      act(() => result.current.handlers.onKeyDown(key('ArrowRight')));
+      const orbited = result.current.camera;
+
+      rerender({ detents: DETENTS });
+
+      expect(result.current.camera).toEqual(orbited);
+    });
+  });
 });

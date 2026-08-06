@@ -8,6 +8,12 @@ const entry = fixtureIndex()[0]!;
 const fixture = loadFixture(entry.name);
 const source = loadPoseSource(fixture.source);
 
+/** A capture from each side, for the tests that switch between them. */
+const sided = (side: 'Left' | 'Right') => {
+  const found = fixtureIndex().find((f) => f.source.includes(`(${side})`))!;
+  return loadPoseSource(loadFixture(found.name).source);
+};
+
 /**
  * Drops a capture on the page and waits for the analysis to appear.
  *
@@ -23,11 +29,16 @@ const source = loadPoseSource(fixture.source);
 function loadCapture(name = 'capture.pose', text = source) {
   const user = userEvent.setup();
   render(<AnalyserPage />);
+  drop(name, text);
+  return user;
+}
+
+/** Drops a file on the page as it stands, without rendering a fresh one. */
+function drop(name: string, text: string) {
   const file = new File([text], name, { type: 'text/xml' });
   fireEvent.drop(screen.getAllByRole('group', { name: 'Load a capture' })[0]!, {
     dataTransfer: { files: [file] },
   });
-  return user;
 }
 
 /** The headline figure, read out of the card next to its label. */
@@ -87,6 +98,52 @@ describe('AnalyserPage', () => {
       expect(within(group).getByRole('button', { name: label })).toBeInTheDocument();
     }
     expect(screen.getByText(/setback, reach, knee extension/i)).toBeInTheDocument();
+  });
+
+  /*
+   * Loading a second capture from the other side moved every readout and left
+   * the camera where the first one had put it — so the picture was drawn from
+   * the far side of the new rider, bike backwards, the reconstruction over the
+   * limb it was invented from. It reads as the old file's orientation and
+   * colouring surviving into the new one.
+   *
+   * The caption is the assertion because it is a claim about the camera, not
+   * about the data: it can only say "from the left" if the camera is actually
+   * there. Every number on the page was already correct while this was broken,
+   * which is why no existing test noticed.
+   */
+  it('re-aims the camera when the next capture was filmed from the other side', async () => {
+    loadCapture('right.pose', sided('Right'));
+    expect(await screen.findByText(/from the right, where it was filmed/i)).toBeInTheDocument();
+
+    drop('left.pose', sided('Left'));
+
+    expect(await screen.findByText(/from the left, where it was filmed/i)).toBeInTheDocument();
+    const group = screen.getByRole('group', { name: 'View' });
+    expect(within(group).getByRole('button', { name: 'Sagittal' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  /*
+   * On the top view rather than the frontal one, because frontal is a quarter
+   * turn whichever side was filmed — a test written against it would pass
+   * whether or not the camera followed anything.
+   */
+  it('keeps the viewer in the plane they were reading across that switch', async () => {
+    const user = loadCapture('right.pose', sided('Right'));
+    const group = await screen.findByRole('group', { name: 'View' });
+    await user.click(within(group).getByRole('button', { name: 'Top' }));
+    expect(screen.getByText(/measured right side at the bottom/i)).toBeInTheDocument();
+
+    drop('left.pose', sided('Left'));
+
+    expect(await screen.findByText(/measured left side at the bottom/i)).toBeInTheDocument();
+    expect(within(group).getByRole('button', { name: 'Top' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   it('switches plane on request', async () => {
