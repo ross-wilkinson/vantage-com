@@ -74,7 +74,7 @@ export function AnalyserPage() {
     <div className="mx-auto min-h-full max-w-[1400px] px-6 py-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-fg">Poise</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-fg">Vantage Pose Visualizer</h1>
           <p className="mt-1 text-fg-muted">
             Where a cyclist&rsquo;s mass sits, and what it costs to carry it — from a Retul Vantage
             capture.
