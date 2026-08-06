@@ -66,16 +66,18 @@ describe('where the camera stands', () => {
     });
 
     /*
-     * The frontal plane can be viewed from either side of the rider and both
-     * are honest. What must not vary is which half of the screen the measured
-     * limb is on: a fitter should not have to work out afresh in every view
-     * which leg is data and which is inference.
+     * The frontal detent does not follow the capture side, whichever way that
+     * makes the screen come out. Frontal plane knee tracking is read from in
+     * front of the rider and the bike — that is where a fitter stands — and a
+     * view taken from behind would be misnamed however carefully captioned.
+     *
+     * This assertion was briefly relaxed to keep the measured limb on the
+     * viewer's right in every view, which put a drive-side capture's "frontal"
+     * camera behind the rider. Tidier, and wrong. It is pinned here so it
+     * cannot happen again by accident.
      */
-    it('keeps the measured side on the right of the frame in the frontal view', () => {
-      const camera = cameraFor(side, FRONTAL);
-      const measured = side === 'left' ? RIDERS_LEFT : RIDERS_RIGHT;
-      const other = side === 'left' ? RIDERS_RIGHT : RIDERS_LEFT;
-      expect(project(measured, camera).x).toBeGreaterThan(project(other, camera).x);
+    it('takes the frontal view from in front, on both capture sides', () => {
+      expect(project(FORWARD, cameraFor(side, FRONTAL)).depth).toBeGreaterThan(0);
     });
 
     /* A frontal view looks along the fore-aft axis, so travel has no screen
@@ -85,12 +87,15 @@ describe('where the camera stands', () => {
       expect(Math.abs(project(FORWARD, cameraFor(side, FRONTAL)).x)).toBeLessThan(1e-9);
     });
 
-    /* The consequence of anchoring to the measured side: a left capture is seen
-       from in front, a right capture from behind. The caption says so. */
-    it('stands in front for a left capture and behind for a right one', () => {
-      const depth = project(FORWARD, cameraFor(side, FRONTAL)).depth;
-      if (side === 'left') expect(depth).toBeGreaterThan(0);
-      else expect(depth).toBeLessThan(0);
+    /*
+     * And it mirrors the rider the way standing in front of a person does:
+     * their left hand is on your right. So a drive-side capture shows its
+     * measured limb on the viewer's left, which is correct rather than
+     * inconsistent.
+     */
+    it('mirrors the rider in the frontal view, as meeting someone does', () => {
+      const camera = cameraFor(side, FRONTAL);
+      expect(project(RIDERS_LEFT, camera).x).toBeGreaterThan(project(RIDERS_RIGHT, camera).x);
     });
 
     it('takes the top view from above', () => {

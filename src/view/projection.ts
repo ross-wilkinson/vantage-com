@@ -106,26 +106,25 @@ export type ViewSide = 'left' | 'right';
  * half a turn round, which puts the viewer where the Vantage camera stood: the
  * bike points screen-right, and the limb that was measured is the near one.
  *
- * The frontal detent follows it, and the rule that places it is worth stating
- * because it is not the obvious one: **the measured limb is always on the
- * viewer's right.** The frontal plane can be looked at from either side of the
- * rider, and both are honest views of it — a bike fitter films knee tracking
- * from in front or from behind depending on where the trainer is. What is not
- * negotiable is that the limb the camera actually recorded should not swap
- * sides of the screen between one view and the next, because then a fitter has
- * to work out afresh in every view which leg is data and which is inference.
- * Anchoring to the measured side costs nothing and makes the three views agree.
+ * **The frontal detent does not follow it.** A quarter turn in both cases,
+ * always from in front, because that is where a fitter stands to read frontal
+ * plane knee tracking — in front of the rider and the bike, looking back along
+ * the top tube. It is not a matter of taste or of screen layout, and a "frontal"
+ * view taken from behind would be misnamed however carefully it was captioned.
  *
- * For a left-side capture that anchor puts the camera in front; for a
- * right-side capture it puts the camera behind. The caption says which, since a
- * view that does not say where it is standing is the thing that started all
- * this. The transverse detent follows the sagittal one so that looking down
- * does not silently reverse the direction of travel.
+ * The consequence is that the measured limb is on the viewer's *left* for a
+ * drive-side capture and on their right for a non-drive-side one — which is not
+ * an inconsistency, it is what standing in front of a person does. Their right
+ * hand is on your left. The caption says whose side is whose, and the line style
+ * says which limb is data, so nothing rests on the viewer remembering.
+ *
+ * The transverse detent follows the sagittal one so that looking down does not
+ * silently reverse the direction of travel.
  */
 export function detentsFor(side: ViewSide): readonly Detent[] {
   const sagittal = side === 'right' ? HALF_TURN : 0;
-  const frontal = side === 'right' ? -QUARTER_TURN : QUARTER_TURN;
-  const standing = side === 'right' ? 'behind' : 'in front of';
+  // Standing in front of someone mirrors them: their right is on your left.
+  const yours = side === 'right' ? 'left' : 'right';
   return [
     {
       id: 'sagittal',
@@ -137,8 +136,8 @@ export function detentsFor(side: ViewSide): readonly Detent[] {
     {
       id: 'frontal',
       label: 'Frontal',
-      reads: `Knee tracking, hip stability — from ${standing} the rider; the measured ${side} side is on the right`,
-      camera: { azimuth: frontal, elevation: 0 },
+      reads: `Knee tracking, hip stability — from in front of the rider, where a fitter stands; their measured ${side} leg is on your ${yours}`,
+      camera: { azimuth: QUARTER_TURN, elevation: 0 },
       axes: ['Lateral', 'Vertical'],
     },
     {
