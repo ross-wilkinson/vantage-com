@@ -1,3 +1,4 @@
+import { AlertTriangle, ChevronDown } from 'lucide-react';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { ComPanel } from '../components/ComPanel.tsx';
 import { EnergyPanel } from '../components/EnergyPanel.tsx';
@@ -14,7 +15,7 @@ import { mechanicalEnergy } from '../model/energy.ts';
 import { DEFAULT_BIKE, wheelLoad, type BikeGeometry } from '../model/wheelLoad.ts';
 import { kneeTravel } from '../view/kneeTravel.ts';
 import { detentsFor } from '../view/projection.ts';
-import { assess } from '../view/quality.ts';
+import { assess, type Finding } from '../view/quality.ts';
 import { prepareScene, projectScene } from '../view/scene.ts';
 import { useOrbit } from '../view/useOrbit.ts';
 import { usePlayback } from '../view/usePlayback.ts';
@@ -235,18 +236,32 @@ function Analysed({
    * Moving the readouts across turns the sidebar into a short control panel that
    * is visible without scrolling, and sticks alongside the chart it changes.
    *
-   * Collapsing the cards into accordions was the other option and was rejected.
-   * Every one of those panels carries a sentence saying what it is not — that
-   * the reconstruction is not corroboration, that segmental energy is not
-   * counted, that the wheel loads are rider-only. A viewer whose whole argument
-   * is that the caveats are not optional should not put them behind a triangle.
+   * **On a phone there are no columns, and that broke the same thing again.**
+   * Stacking two columns puts the whole left one above the whole right one, so
+   * the plane switcher — the control most worth reaching for, because a rider
+   * seen only from the side is half the tool — ended up four screens below the
+   * picture it turns.
+   *
+   * The fix is `display: contents` on both wrappers below `lg`. It makes the two
+   * column boxes vanish as boxes while keeping their children, so all six cards
+   * become direct children of one flex column and can be ordered freely: the
+   * view controls sit immediately under the rider, and the assumptions stay
+   * last. At `lg` the wrappers become blocks again, the grid takes over, and
+   * `order` goes inert — one instance of every control, in two arrangements,
+   * with nothing rendered twice for a screen reader to read twice.
    */
   return (
-    <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-      <div className="min-w-0 space-y-4">
-        <Headline balance={balance.mean} cadence={model.cadence} side={travel.side} />
+    <div className="mt-6 flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6">
+      <div className="contents lg:block lg:min-w-0 lg:space-y-4">
+        <Headline
+          className="order-1"
+          balance={balance.mean}
+          cadence={model.cadence}
+          side={travel.side}
+          findings={findings}
+        />
 
-        <div className="rounded-xl border border-border bg-surface p-4">
+        <div className="order-2 rounded-xl border border-border bg-surface p-4">
           {/*
             The drag surface is a button rather than a div with handlers: it has
             to be reachable by keyboard, and the arrow keys are the only way to
@@ -279,7 +294,13 @@ function Analysed({
           />
         </div>
 
-        <div className="rounded-xl border border-border bg-surface p-4">
+        {/*
+          The trace is 160 px rather than 224. It reads the same — the signal is
+          a smooth couple of hertz, not a spike train, so height buys nothing
+          after the shape is legible — and the difference is roughly what the
+          left column was overrunning the sidebar by.
+        */}
+        <div className="order-4 rounded-xl border border-border bg-surface p-4">
           <div className="flex items-baseline justify-between gap-4">
             <h2 className="text-sm font-medium text-fg">
               Fore-aft balance, and the wheel it lands on
@@ -290,7 +311,7 @@ function Analysed({
           </div>
           {/* The fallback reserves the chart's exact height, so the page does
               not jump when it arrives. */}
-          <Suspense fallback={<div className="mt-3 h-56 w-full" />}>
+          <Suspense fallback={<div className="mt-3 h-40 w-full" />}>
             <BalanceChart
               time={model.time}
               com2bb={balance.com2bb}
@@ -298,7 +319,7 @@ function Analysed({
               frame={playback.frame}
               bike={bike}
               onSeek={playback.seek}
-              className="mt-3 h-56 w-full"
+              className="mt-3 h-40 w-full"
             />
           </Suspense>
           <div className="mt-3 flex flex-wrap items-baseline gap-x-8 gap-y-2 border-t border-border pt-3">
@@ -311,13 +332,12 @@ function Analysed({
               value={`${wheels.rearMass.toFixed(1)} kg — ${(wheels.rear * 100).toFixed(0)}%`}
             />
             <p className="max-w-md text-xs text-fg-subtle">
-              The rider only, and static: the bicycle&rsquo;s own mass is not in the capture, and
-              these are the loads from where the mass sits rather than from throwing it about.
+              Rider only, and static — the bicycle&rsquo;s own mass is not in the capture.
             </p>
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="order-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <Card title="Centre of mass — how far it moves">
             <div className="flex gap-4">
               <ComPanel
@@ -338,20 +358,17 @@ function Analysed({
               </dl>
             </div>
             <p className="mt-3 text-xs text-fg-subtle">
-              Magnified: a few tens of millimetres inside a rider over a metre and a half tall. That
-              it is this small is the result — the legs swing through half a metre and the mass
-              barely moves.
+              Magnified. The legs swing through half a metre; the centre of mass barely moves — that
+              it is this small is the result.
             </p>
           </Card>
 
           <Card title="Mechanical energy of the centre of mass">
             <EnergyPanel energy={energy} from={stroke.from} to={stroke.to} frame={playback.frame} />
             <p className="mt-3 text-xs text-fg-subtle">
-              One revolution, all three on the same scale. The kinetic term is around a hundredth of
-              the potential one, so nothing meaningful cancels: the total rises and falls almost as
-              hard as the potential alone, twice per turn of the cranks. A rider is not a pendulum —
-              each of those rises is work the legs did, and most of it is not given back. Segmental
-              motion relative to the centre of mass is not counted here.
+              One revolution, all three on one scale. Kinetic energy is around a hundredth of
+              potential, so nothing cancels: the total swings twice a turn, and each rise is work.
+              Segmental motion relative to the centre of mass is not counted.
             </p>
           </Card>
 
@@ -368,28 +385,24 @@ function Analysed({
               </dl>
             </div>
             <p className="mt-3 text-xs text-fg-subtle">
-              The only panel here that is purely measured — two markers the camera saw, on the side
-              it saw them. The reconstructed knee is not shown, because it has this one&rsquo;s
-              excursion by construction and would look like corroboration.
+              The only purely measured panel: two markers, on the side the camera saw them. The
+              reconstructed knee is not shown — it would only echo this one.
             </p>
           </Card>
         </div>
-
-        <Card title="Capture quality">
-          <QualityPanel findings={findings} />
-        </Card>
       </div>
 
       {/* Sticky, with its own scrollbar if the viewport is short: these are the
           controls for everything in the left column, and reaching for one should
-          never mean scrolling back up the page. */}
-      <aside className="space-y-4 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto lg:pr-1">
-        <Card title="View">
+          never mean scrolling back up the page. Below `lg` it is not a column at
+          all — see the note above the return. */}
+      <aside className="contents lg:sticky lg:top-6 lg:block lg:max-h-[calc(100dvh-3rem)] lg:space-y-4 lg:overflow-y-auto lg:pr-1">
+        <Card className="order-3" title="View">
           <ViewControls detents={detents} plane={orbit.plane} onSelect={orbit.goTo} />
           <RiderLegend className="mt-3 border-t border-border pt-3 text-xs" />
         </Card>
 
-        <Card title="Assumptions">
+        <Card className="order-6" title="Assumptions">
           <ParameterPanel
             params={params}
             onChange={onParams}
@@ -404,23 +417,88 @@ function Analysed({
   );
 }
 
-function Headline({ balance, cadence, side }: { balance: number; cadence: number; side: string }) {
+/**
+ * The answer, its context, and the checks behind it.
+ *
+ * The quality findings used to be a card of their own at the foot of the page,
+ * which put five green ticks below everything a reader came for and repeated
+ * the cadence they had already read at the top. Here they are a disclosure in
+ * the space the headline row was not using.
+ *
+ * Collapsing them is safe only because the trigger reports the verdict: a
+ * warning names itself, with its own icon, in the closed state. That is the
+ * line this page draws around hiding things — a caveat may be one click away,
+ * but never silent. The panels that say what the model *cannot* know stay open
+ * on the page for the same reason.
+ */
+function Headline({
+  balance,
+  cadence,
+  side,
+  findings,
+  className,
+}: {
+  balance: number;
+  cadence: number;
+  side: string;
+  findings: readonly Finding[];
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const warnings = findings.filter((finding) => finding.level === 'warn').length;
+
   return (
-    <div className="flex flex-wrap items-end gap-x-10 gap-y-4 rounded-xl border border-border bg-surface px-5 py-4">
-      <div>
-        <div className="text-xs font-medium tracking-wide text-fg-subtle uppercase">
-          Centre of mass, forward of the bottom bracket
+    <section
+      className={['rounded-xl border border-border bg-surface px-5 py-4', className]
+        .filter(Boolean)
+        .join(' ')}
+    >
+      <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
+        <div>
+          <div className="text-xs font-medium tracking-wide text-fg-subtle uppercase">
+            Centre of mass, forward of the bottom bracket
+          </div>
+          <div className="mt-1 text-3xl font-semibold tabular-nums text-fg">
+            {balance.toFixed(0)}
+            <span className="ml-1.5 text-lg font-normal text-fg-muted">mm</span>
+          </div>
         </div>
-        <div className="mt-1 text-3xl font-semibold tabular-nums text-fg">
-          {balance.toFixed(0)}
-          <span className="ml-1.5 text-lg font-normal text-fg-muted">mm</span>
-        </div>
+        <dl className="flex gap-8">
+          <Stat label="Cadence" value={`${cadence.toFixed(0)} rpm`} />
+          <Stat label="Measured side" value={sentenceCase(side)} />
+        </dl>
+
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+          aria-controls="capture-quality"
+          className="ml-auto flex items-center gap-2 rounded-lg px-2 py-1 text-sm text-fg-muted transition-colors hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          {warnings > 0 && <AlertTriangle aria-hidden="true" className="text-warn" size={15} />}
+          Capture quality
+          <span className={warnings > 0 ? 'text-warn' : undefined}>
+            {warnings === 0
+              ? `— all ${findings.length} checks pass`
+              : `— ${warnings} of ${findings.length} to look at`}
+          </span>
+          {/* Rendered whichever way it is pointing, so the transition has
+              something to animate rather than swapping one glyph for another. */}
+          <ChevronDown
+            aria-hidden="true"
+            className={['transition-transform', open ? 'rotate-180' : ''].join(' ')}
+            size={15}
+          />
+        </button>
       </div>
-      <dl className="flex gap-8">
-        <Stat label="Cadence" value={`${cadence.toFixed(0)} rpm`} />
-        <Stat label="Measured side" value={sentenceCase(side)} />
-      </dl>
-    </div>
+
+      {/* `hidden` rather than an unmounted branch: the trigger's `aria-controls`
+          then always points at something that exists, which is what makes the
+          disclosure announce itself properly. */}
+      <div hidden={!open} id="capture-quality">
+        <QualityPanel className="mt-4 border-t border-border pt-4" findings={findings} />
+      </div>
+    </section>
   );
 }
 
@@ -453,9 +531,21 @@ function range(values: Float64Array): number {
   return Number.isFinite(min) ? max - min : 0;
 }
 
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
+function Card({
+  title,
+  children,
+  className,
+}: {
+  title: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
   return (
-    <section className="rounded-xl border border-border bg-surface p-4">
+    <section
+      className={['rounded-xl border border-border bg-surface p-4', className]
+        .filter(Boolean)
+        .join(' ')}
+    >
       <h2 className="text-xs font-medium tracking-wide text-fg-subtle uppercase">{title}</h2>
       <div className="mt-3">{children}</div>
     </section>

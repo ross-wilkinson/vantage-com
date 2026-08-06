@@ -112,10 +112,25 @@ describe('AnalyserPage', () => {
   });
 
   it('reports capture quality, passes included', async () => {
+    const user = loadCapture();
+    await user.click(await screen.findByRole('button', { name: /capture quality/i }));
+    expect(screen.getByText('Crank length')).toBeVisible();
+    expect(screen.getByText('Pedal revolutions')).toBeVisible();
+    expect(screen.getByText('Marker tracking')).toBeVisible();
+  });
+
+  /*
+   * The checks are collapsed by default, which is only defensible because the
+   * trigger carries the verdict. A reader who never opens it must still be told
+   * that something needs looking at — a disclosure that reads the same whether
+   * or not anything is wrong is a disclosure that hides things.
+   */
+  it('says how the checks came out without being opened', async () => {
     loadCapture();
-    expect(await screen.findByText('Crank length')).toBeInTheDocument();
-    expect(screen.getByText('Pedal revolutions')).toBeInTheDocument();
-    expect(screen.getByText('Marker tracking')).toBeInTheDocument();
+    const trigger = await screen.findByRole('button', { name: /capture quality/i });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger.textContent).toMatch(/all \d+ checks pass|\d+ of \d+ to look at/);
+    expect(screen.getByText('Crank length')).not.toBeVisible();
   });
 
   /*
@@ -125,11 +140,21 @@ describe('AnalyserPage', () => {
    * is the part that says whether to trust the bottom bracket underneath it.
    */
   it('reports the crank as a length that exists, with the raw fit beside it', async () => {
-    loadCapture();
-    await screen.findByText('Crank length');
+    const user = loadCapture();
+    await user.click(await screen.findByRole('button', { name: /capture quality/i }));
     expect(
       screen.getByText(/^1(65|67\.5|70|72\.5|75|77\.5|80) mm \(fitted \d+\.\d\)$/),
     ).toBeInTheDocument();
+  });
+
+  /*
+   * The rpm is on the headline card. Repeating it in the checklist gave one
+   * measurement two printings in the same card, which reads as two numbers.
+   */
+  it('does not print the cadence twice', async () => {
+    const user = loadCapture();
+    await user.click(await screen.findByRole('button', { name: /capture quality/i }));
+    expect(screen.getAllByText(/^\d+ rpm$/)).toHaveLength(1);
   });
 
   /*

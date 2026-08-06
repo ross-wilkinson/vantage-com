@@ -42,16 +42,9 @@ export function ViewControls({ detents, plane, onSelect, className }: ViewContro
         ))}
       </div>
       {/* Reserved height, so switching planes does not shove the legend below
-          it up and down the page. Three lines is the longest caption. */}
-      <p className="mt-2 min-h-12 text-xs text-fg-subtle">
-        {plane ? (
-          plane.reads
-        ) : (
-          <>
-            Between planes — good for seeing depth, not for measuring. Drag to orbit, or press 1, 2
-            or 3.
-          </>
-        )}
+          it up and down the page. Two lines is the longest caption. */}
+      <p className="mt-2 min-h-8 text-xs text-fg-subtle">
+        {plane ? plane.reads : <>Between planes. Drag to orbit, or press 1, 2 or 3.</>}
       </p>
     </div>
   );

@@ -113,17 +113,26 @@ export function assess(analysis: Analysis): Finding[] {
           'capture averages over few strokes and moves more from run to run.',
   });
 
+  /*
+   * The rpm itself is on the headline card, so this check reports its verdict
+   * rather than repeating the number — printing "85 rpm" twice in one card
+   * invites the reader to look for a difference between two copies of one
+   * measurement. The number does come back when it is the finding: an
+   * implausible cadence has to say what it was.
+   */
+  const steady = model.cadence >= 40 && model.cadence <= 130;
   findings.push({
     id: 'cadence',
-    level: model.cadence >= 40 && model.cadence <= 130 ? 'ok' : 'warn',
+    level: steady ? 'ok' : 'warn',
     label: 'Cadence',
-    value: `${model.cadence.toFixed(0)} rpm`,
-    note:
-      model.cadence >= 40 && model.cadence <= 130
-        ? undefined
-        : 'Outside the range this model was built on. The contralateral limb is ' +
-          'placed half a revolution behind the measured one, and that assumption ' +
-          'is least safe when the rider is not turning a steady cadence.',
+    value: steady
+      ? 'Within the range the model assumes'
+      : `${model.cadence.toFixed(0)} rpm — outside it`,
+    note: steady
+      ? undefined
+      : 'Outside the range this model was built on. The contralateral limb is ' +
+        'placed half a revolution behind the measured one, and that assumption ' +
+        'is least safe when the rider is not turning a steady cadence.',
   });
 
   findings.push({
