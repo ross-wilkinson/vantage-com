@@ -261,7 +261,30 @@ function Analysed({
           findings={findings}
         />
 
-        <div className="order-2 rounded-xl border border-border bg-surface p-4">
+        {/*
+          Pinned to the top of a phone screen while everything else scrolls
+          past underneath it.
+
+          Every panel below is a reading of a movement, and on a narrow screen
+          they are read one at a time with the movement itself somewhere off
+          the top of the page. Mechanical energy rising twice a revolution, a
+          knee path smeared rather than bundled — these mean something quite
+          different when you can watch the stroke they came from. On a desktop
+          the two-column layout already gives you that for free; a phone has to
+          be told.
+
+          It costs viewport, which is why the rider is 280 px on a phone rather
+          than 440: a sticky element taller than about half the screen stops
+          being context and starts being an obstruction. The plane switcher
+          directly beneath is the first thing to slide under it, which is the
+          one real cost — but it is one flick back up, and it is on screen when
+          the page loads, which is where it needs to be found.
+
+          `z-10` because flex items paint in order-modified document order, so
+          without it every later card would be drawn over the top of the thing
+          that is supposed to be floating above them.
+        */}
+        <div className="sticky top-0 z-10 order-2 rounded-xl border border-border bg-surface p-4 shadow-lg lg:static lg:z-auto lg:shadow-none">
           {/*
             The drag surface is a button rather than a div with handlers: it has
             to be reachable by keyboard, and the arrow keys are the only way to
@@ -282,7 +305,7 @@ function Analysed({
               frame={playback.frame}
               camera={orbit.camera}
               showBalance={sagittal}
-              className="h-[440px] w-full"
+              className="h-[280px] w-full sm:h-[360px] lg:h-[440px]"
             />
           </button>
 
@@ -357,10 +380,6 @@ function Analysed({
                 />
               </dl>
             </div>
-            <p className="mt-3 text-xs text-fg-subtle">
-              Magnified. The legs swing through half a metre; the centre of mass barely moves — that
-              it is this small is the result.
-            </p>
           </Card>
 
           <Card title="Mechanical energy of the centre of mass">
@@ -384,10 +403,6 @@ function Analysed({
                 <Stat label="Strokes overlaid" value={`${travel.cycles.length}`} />
               </dl>
             </div>
-            <p className="mt-3 text-xs text-fg-subtle">
-              The only purely measured panel: two markers, on the side the camera saw them. The
-              reconstructed knee is not shown — it would only echo this one.
-            </p>
           </Card>
         </div>
       </div>

@@ -17,6 +17,13 @@ import { polyline } from '../view/scene.ts';
  * both at once: the rider in the sagittal plane, where fore-aft balance is
  * read, and the knee path beside it. Making one the other's camera angle would
  * mean giving up the first to see the second.
+ *
+ * **Only the measured knee.** The contralateral one is available — the body
+ * model reconstructs it — and is deliberately left out. It is this path phase
+ * shifted half a revolution, so drawing the two together would put a matched
+ * pair on screen and invite the reading that the rider tracks symmetrically.
+ * That would not be a finding; it would be the construction, reflected. The
+ * card's title says which side this is, which is the whole claim.
  */
 
 export interface KneePanelProps {
