@@ -1,6 +1,6 @@
 import type { Analysis } from '../model/analyse.ts';
 import { crankCycle } from '../model/findPeaks.ts';
-import type { Point2 } from './projection.ts';
+import { detentsFor, project, type Point2 } from './projection.ts';
 
 /**
  * Knee tracking in the frontal plane.
@@ -34,12 +34,19 @@ export interface KneeCycle {
 
 export interface KneeTravel {
   /**
-   * Knee distance from the body midline, mm, one per frame.
+   * Knee offset from the body midline, mm, one per frame.
    *
-   * Positive is **away** from the midline whichever side was captured, so a
-   * left-side and a right-side capture of the same rider read the same way
-   * round. Without that normalisation the sign would mean "toward the bike" on
-   * one side and "away from it" on the other, and nobody would notice.
+   * **In the frontal view's screen coordinates**: positive is to the right of
+   * the frame, which is the rider's *left*, because standing in front of
+   * someone mirrors them. So this is positive throughout a non-drive-side
+   * capture and negative throughout a drive-side one.
+   *
+   * It was previously normalised to "away from the midline, whichever side was
+   * captured", which sounds tidier and put the panel's horizontal axis in the
+   * opposite direction to the rider view's frontal plane on half of all
+   * captures. Two pictures of one plane, side by side on the same screen,
+   * disagreeing about which way the knee moves. Nothing read the sign, so the
+   * convention bought nothing and cost that.
    */
   readonly lateral: Float64Array;
   /** Knee height above the hip, mm. Negative through most of the stroke. */
@@ -55,28 +62,53 @@ export interface KneeTravel {
   readonly side: 'left' | 'right';
 }
 
+/** Index of the frontal plane in a detent set — see `detentsFor`. */
+const FRONTAL = 1;
+
+/** One frame of a trajectory, as a point the projection can take. */
+const frameOf = (track: { x: Float64Array; y: Float64Array; z: Float64Array }, i: number) => ({
+  x: track.x[i]!,
+  y: track.y[i]!,
+  z: track.z[i]!,
+});
+
 export function kneeTravel(analysis: Analysis): KneeTravel {
   const { model, resampled } = analysis;
   const side = model.measuredSide === 'L' ? 'left' : 'right';
   const measured = model[side === 'left' ? 'left' : 'right'];
 
   /*
-   * Which way is "away from the midline" depends on which side was captured.
-   * The model works in left-side view coordinates, where +z is the rider's
-   * left, so a left knee moving laterally increases z and a right knee moving
-   * laterally decreases it.
+   * Run through the frontal detent's own camera rather than reading model axes
+   * by hand.
+   *
+   * This panel and the rider view's frontal plane are two pictures of the same
+   * thing, side by side on one screen, and a reader compares them without
+   * being told to. So they have to agree about which way the knee moves — and
+   * the way to guarantee that is not to be careful with a sign, it is to use
+   * the same camera and have no sign to be careful with. Getting it wrong is
+   * then not a mistake anyone can make quietly; it needs someone to pick a
+   * different camera on purpose.
+   *
+   * A fixed camera, not the one the user is orbiting: the panel is a frontal
+   * plane reading whatever the main view is doing, which is the point of having
+   * it beside a sagittal rider. `ComPanel` follows the live camera instead,
+   * because a magnified inset pointing somewhere other than the thing it
+   * magnifies would be worse than no inset.
    */
-  const outward = side === 'left' ? 1 : -1;
+  const camera = detentsFor(side)[FRONTAL]!.camera;
   const n = model.time.length;
 
   const lateral = new Float64Array(n);
   const height = new Float64Array(n);
   const ankleLateral = new Float64Array(n);
   for (let i = 0; i < n; i += 1) {
-    lateral[i] = (measured.kn.z[i]! - model.midHip.z[i]!) * outward;
-    ankleLateral[i] = (measured.an.z[i]! - model.midHip.z[i]!) * outward;
-    // Model y is negative-upward; negate so this panel reads the way it looks.
-    height[i] = -(measured.kn.y[i]! - model.midHip.y[i]!);
+    const hip = project(frameOf(model.midHip, i), camera);
+    const knee = project(frameOf(measured.kn, i), camera);
+    const ankle = project(frameOf(measured.an, i), camera);
+    lateral[i] = knee.x - hip.x;
+    ankleLateral[i] = ankle.x - hip.x;
+    // Screen y grows downward; negate so height above the hip reads upward.
+    height[i] = -(knee.y - hip.y);
   }
 
   /*

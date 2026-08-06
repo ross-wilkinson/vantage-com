@@ -2,6 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { analyse } from '../model/analyse.ts';
 import { fixtureIndex, loadFixture, loadPoseSource } from '../test/fixtures.ts';
 import { kneeTravel } from './kneeTravel.ts';
+import { detentsFor, project } from './projection.ts';
+
+/** Index of the frontal plane in a detent set. */
+const FRONTAL = 1;
+
+const frameOf = (track: { x: Float64Array; y: Float64Array; z: Float64Array }, i: number) => ({
+  x: track.x[i]!,
+  y: track.y[i]!,
+  z: track.z[i]!,
+});
 
 describe('kneeTravel', () => {
   for (const entry of fixtureIndex()) {
@@ -28,27 +38,34 @@ describe('kneeTravel', () => {
        * knee has the measured knee's excursion and nothing else — so the panel
        * would look right while measuring nothing.
        */
-      it('takes the knee from the measured side', () => {
+      it('takes the knee from the measured side, through the frontal camera', () => {
+        const camera = detentsFor(travel.side)[FRONTAL]!.camera;
         const measured = analysis.model[travel.side];
         for (let i = 0; i < travel.lateral.length; i += 1) {
-          const outward = travel.side === 'left' ? 1 : -1;
-          expect(travel.lateral[i]).toBeCloseTo(
-            (measured.kn.z[i]! - analysis.model.midHip.z[i]!) * outward,
-            9,
-          );
+          const knee = project(frameOf(measured.kn, i), camera).x;
+          const hip = project(frameOf(analysis.model.midHip, i), camera).x;
+          expect(travel.lateral[i]).toBeCloseTo(knee - hip, 9);
         }
       });
 
       /*
-       * Positive must mean "away from the bike" on either side. A knee sits
-       * outboard of the body midline for the whole stroke, so on a correct sign
-       * convention every frame is positive — and on a flipped one, every frame
-       * is negative. There is no ambiguous middle, which is what makes this a
-       * good test of a convention that is otherwise invisible.
+       * The sign is anchored outside the code, in what a frontal view *is*.
+       * Standing in front of someone mirrors them — their left hand is on your
+       * right — and screen x grows rightward, so a non-drive-side capture's
+       * knee sits at positive x throughout and a drive-side one at negative.
+       *
+       * A knee is outboard of the body midline for the whole stroke, so there
+       * is no ambiguous middle: get the convention backwards and every frame
+       * has the wrong sign. That is what makes it testable at all.
+       *
+       * This replaced an assertion that every frame was positive on both sides,
+       * which encoded a normalisation that quietly mirrored the panel against
+       * the rider view on half of all captures.
        */
-      it('measures outward from the midline whichever side was captured', () => {
+      it('mirrors the knee the way standing in front of the rider does', () => {
         for (let i = 0; i < travel.lateral.length; i += 1) {
-          expect(travel.lateral[i]).toBeGreaterThan(0);
+          if (travel.side === 'left') expect(travel.lateral[i]).toBeGreaterThan(0);
+          else expect(travel.lateral[i]).toBeLessThan(0);
         }
       });
 

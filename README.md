@@ -120,7 +120,7 @@ Anthropometric breadths do not, because a capture is of one specific person and
 | **Language** | TypeScript, strict, with `noUncheckedIndexedAccess`                                           |
 | **UI**       | React 19, Tailwind CSS 4, Recharts                                                            |
 | **Build**    | Vite 7                                                                                        |
-| **Tests**    | Vitest + Testing Library — 548 across 21 files                                                |
+| **Tests**    | Vitest + Testing Library — 554 across 21 files                                                |
 | **CI/CD**    | GitHub Actions → GitHub Pages, with a PII gate                                                |
 | **Runtime**  | Fully client-side. No backend, no network calls, no dependencies at runtime beyond the bundle |
 

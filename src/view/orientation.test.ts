@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyse } from '../model/analyse.ts';
 import { fixtureIndex, loadFixture, loadPoseSource } from '../test/fixtures.ts';
+import { kneeTravel } from './kneeTravel.ts';
 import { detentsFor, project, type Camera, type ViewSide } from './projection.ts';
 import { prepareScene, projectScene } from './scene.ts';
 
@@ -184,5 +185,52 @@ describe.each(fixtureIndex())('$name, drawn', (entry) => {
   it('draws the rider facing the way the sagittal view claims', () => {
     const nose = project(FORWARD, detents[SAGITTAL]!.camera).x;
     expect(Math.sign(nose)).toBe(source.measuredSide === 'right' ? 1 : -1);
+  });
+
+  /*
+   * The knee panel and the rider's frontal view are two pictures of one plane,
+   * shown at the same time on the same screen. A reader compares them without
+   * being asked to, so they have to move the same way — and they did not: the
+   * panel normalised its horizontal axis to "away from the body midline", which
+   * matches the frontal view on a non-drive-side capture and mirrors it on a
+   * drive-side one.
+   *
+   * Nothing internal could see it. Both pictures were self-consistent, the
+   * excursion in millimetres was right either way, and the flip only exists in
+   * the relationship between two components that never call each other. It was
+   * found by looking at the screen.
+   *
+   * So the assertion is the relationship itself: multiply the panel's value by
+   * the frontal view's screen offset, frame by frame, and sum. Agreement makes
+   * every term positive. A mirrored axis makes every term negative — there is
+   * no way to be half right.
+   */
+  it('moves the knee the same way in the panel as in the frontal view', () => {
+    const travel = kneeTravel(analysis);
+    const camera = detents[FRONTAL]!.camera;
+    const knee = analysis.model[travel.side].kn;
+    const hip = analysis.model.midHip;
+
+    let agreement = 0;
+    for (let i = 0; i < travel.lateral.length; i += 1) {
+      const at = (track: { x: Float64Array; y: Float64Array; z: Float64Array }) =>
+        project({ x: track.x[i]!, y: track.y[i]!, z: track.z[i]! }, camera).x;
+      agreement += travel.lateral[i]! * (at(knee) - at(hip));
+    }
+    expect(agreement).toBeGreaterThan(0);
+  });
+
+  /* And the same for the vertical axis, which shares the frame with it. */
+  it('puts the knee below the hip in the panel and in the frontal view', () => {
+    const travel = kneeTravel(analysis);
+    const camera = detents[FRONTAL]!.camera;
+    const at = (track: { x: Float64Array; y: Float64Array; z: Float64Array }, i: number) =>
+      project({ x: track.x[i]!, y: track.y[i]!, z: track.z[i]! }, camera).y;
+
+    for (let i = 0; i < travel.height.length; i += 1) {
+      // Screen y grows downward, so below the hip is the larger y.
+      expect(at(analysis.model[travel.side].kn, i)).toBeGreaterThan(at(analysis.model.midHip, i));
+      expect(travel.height[i]).toBeLessThan(0);
+    }
   });
 });
