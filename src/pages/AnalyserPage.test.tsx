@@ -201,7 +201,23 @@ describe('AnalyserPage', () => {
       await screen.findByRole('img', { name: /mechanical energy of the centre of mass/i }),
     ).toBeInTheDocument();
     expect(screen.getByText('Potential')).toBeInTheDocument();
-    expect(screen.getByText(/not counted here at all/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/segmental motion relative to the centre of mass is not counted/i),
+    ).toBeInTheDocument();
+  });
+
+  /*
+   * The whole point of showing all three series is that a reader can see they
+   * do not cancel, and that only works if they share a scale. A magnified
+   * kinetic trace drawn beside an unmagnified potential one is the picture that
+   * teaches the misconception.
+   */
+  it('shows total energy alongside its two parts, unmagnified', async () => {
+    loadCapture();
+    expect(await screen.findByRole('img', { name: /all on one scale/i })).toBeInTheDocument();
+    for (const name of ['Total', 'Potential', 'Kinetic']) {
+      expect(screen.getByText(name)).toBeInTheDocument();
+    }
   });
 
   /*

@@ -106,14 +106,26 @@ export type ViewSide = 'left' | 'right';
  * half a turn round, which puts the viewer where the Vantage camera stood: the
  * bike points screen-right, and the limb that was measured is the near one.
  *
- * The frontal detent does not move. It is a quarter turn in both cases because
- * the front of a bicycle is the front of a bicycle — and viewed from there the
- * rider's left falls on the viewer's right, exactly as it does when you stand
- * in front of someone. The transverse detent follows the sagittal one so that
- * looking down does not silently reverse the direction of travel.
+ * The frontal detent follows it, and the rule that places it is worth stating
+ * because it is not the obvious one: **the measured limb is always on the
+ * viewer's right.** The frontal plane can be looked at from either side of the
+ * rider, and both are honest views of it — a bike fitter films knee tracking
+ * from in front or from behind depending on where the trainer is. What is not
+ * negotiable is that the limb the camera actually recorded should not swap
+ * sides of the screen between one view and the next, because then a fitter has
+ * to work out afresh in every view which leg is data and which is inference.
+ * Anchoring to the measured side costs nothing and makes the three views agree.
+ *
+ * For a left-side capture that anchor puts the camera in front; for a
+ * right-side capture it puts the camera behind. The caption says which, since a
+ * view that does not say where it is standing is the thing that started all
+ * this. The transverse detent follows the sagittal one so that looking down
+ * does not silently reverse the direction of travel.
  */
 export function detentsFor(side: ViewSide): readonly Detent[] {
   const sagittal = side === 'right' ? HALF_TURN : 0;
+  const frontal = side === 'right' ? -QUARTER_TURN : QUARTER_TURN;
+  const standing = side === 'right' ? 'behind' : 'in front of';
   return [
     {
       id: 'sagittal',
@@ -125,14 +137,14 @@ export function detentsFor(side: ViewSide): readonly Detent[] {
     {
       id: 'frontal',
       label: 'Frontal',
-      reads: 'Knee tracking, hip stability — from in front of the rider',
-      camera: { azimuth: QUARTER_TURN, elevation: 0 },
+      reads: `Knee tracking, hip stability — from ${standing} the rider; the measured ${side} side is on the right`,
+      camera: { azimuth: frontal, elevation: 0 },
       axes: ['Lateral', 'Vertical'],
     },
     {
       id: 'transverse',
       label: 'Top',
-      reads: 'Fore-aft travel against lateral sway — from above',
+      reads: `Fore-aft travel against lateral sway — looking down from above; the measured ${side} side is at the bottom`,
       camera: { azimuth: sagittal, elevation: QUARTER_TURN },
       axes: ['Fore-aft', 'Lateral'],
     },

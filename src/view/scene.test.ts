@@ -70,8 +70,17 @@ describe('prepareScene', () => {
         }
       });
 
+      /*
+       * `model.left` unconditionally, which this test asserted for two
+       * milestones, is the measured foot only on a left-side capture. On a
+       * right-side one it hung the crank circle off the reconstructed leg. The
+       * test named the right property and checked the wrong side of the rider,
+       * which is a good reminder that a passing assertion is only as good as
+       * the noun in it.
+       */
       it('gives the spindle the measured foot lateral position', () => {
-        expect(Array.from(source.spindle.z)).toEqual(Array.from(analysis.model.left.ft.z));
+        const measured = analysis.model.measuredSide === 'L' ? 'left' : 'right';
+        expect(Array.from(source.spindle.z)).toEqual(Array.from(analysis.model[measured].ft.z));
       });
     });
   }

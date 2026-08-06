@@ -61,7 +61,7 @@ geometry is wrong before any of the results are believed.
 | ----------------------- | ----------------------------------------------------------------------------------- |
 | **Fore-aft balance**    | Centre of mass relative to the bottom bracket, in millimetres, over time            |
 | **Wheel loading**       | The share of rider weight on each wheel — position, handling, frame design          |
-| **Mechanical energy**   | Potential and kinetic energy of the centre of mass, in joules, per stroke           |
+| **Mechanical energy**   | Total, potential and kinetic energy of the centre of mass, in joules, per stroke    |
 | **Centre of mass path** | Magnified: roughly 20 mm vertical and 6 mm fore-aft inside a 1600 mm rider          |
 | **Knee tracking**       | Frontal-plane knee path, every revolution overlaid — the only purely measured panel |
 | **Capture quality**     | Crank fit, revolution count, cadence, dropout rate, sample rate                     |
@@ -98,6 +98,16 @@ position would dress a guess as a measurement. The kinetic energy figure states
 plainly that segmental motion relative to the centre of mass — the legs, the
 fastest-moving thing on a bicycle — is not counted in it.
 
+It also constrains how things are drawn. The energy panel plots total, potential
+and kinetic on **one shared scale**, even though kinetic energy is around a
+hundredth of potential and its trace comes out nearly flat. An earlier version
+magnified it twenty-fold, with the factor disclosed in the legend — and produced
+two curves of comparable amplitude moving in opposition, which is the picture of
+a pendulum. A rider is not a pendulum: the two terms do not cancel, so the total
+swings almost as hard as the potential alone, and that fluctuation is work the
+legs did. The flat line is the finding, and magnifying it argued the opposite of
+what the numbers say.
+
 And the assumptions that _are_ contestable get sliders, so you can push on them
 and watch the answer move: sacral angle, head pitch, sex, shoe mass, wheelbase.
 Anthropometric breadths do not, because a capture is of one specific person and
@@ -110,7 +120,7 @@ Anthropometric breadths do not, because a capture is of one specific person and
 | **Language** | TypeScript, strict, with `noUncheckedIndexedAccess`                                           |
 | **UI**       | React 19, Tailwind CSS 4, Recharts                                                            |
 | **Build**    | Vite 7                                                                                        |
-| **Tests**    | Vitest + Testing Library — 530 across 21 files                                                |
+| **Tests**    | Vitest + Testing Library — 540 across 21 files                                                |
 | **CI/CD**    | GitHub Actions → GitHub Pages, with a PII gate                                                |
 | **Runtime**  | Fully client-side. No backend, no network calls, no dependencies at runtime beyond the bundle |
 
@@ -158,6 +168,21 @@ expect(area > 0).toBe(source.measuredSide === 'right');
 A symmetric human figure looks entirely plausible mirrored, which is why the bug
 survived. Chirality is the thing to assert on. **Find the facts your program
 cannot derive, and test against those.**
+
+**A test title is a claim, and nothing checks it.** The round after that one
+turned up this, passing since the viewer was written:
+
+```ts
+it('gives the spindle the measured foot lateral position', () => {
+  expect(Array.from(source.spindle.z)).toEqual(Array.from(analysis.model.left.ft.z));
+});
+```
+
+The title says _measured_; the assertion says `left`. On a left-side capture they
+are the same array, so it passed for a reason unrelated to what it claimed. On a
+right-side capture the crank circle — the most legible object in the picture, and
+what a reader uses to tell which leg is which — was drawn hanging off the
+reconstructed limb.
 
 ## Running it locally
 

@@ -20,6 +20,16 @@ import type { Trajectory3 } from './types.ts';
  * rider's mass is not being thrown around — it is being lifted, gently, twice
  * per revolution.
  *
+ * **`total` is the point, and it is not conserved.** The familiar picture from
+ * a pendulum — potential falling exactly as kinetic rises, their sum flat — does
+ * not apply here and it is worth being blunt about why. A pendulum is closed;
+ * a rider is not. Muscle puts energy in from a chemical supply, and tissue,
+ * saddle and drivetrain take it back out as heat. So the two terms do not
+ * cancel, not even approximately: kinetic energy is two orders of magnitude
+ * smaller than potential, and their sum rises and falls very nearly as hard as
+ * potential alone. That fluctuation is real work, done twice a revolution,
+ * which is why it is the series drawn boldest.
+ *
  * **What this deliberately does not include.** Every segment's motion *relative
  * to* the centre of mass — the legs, which are the fastest-moving thing on a
  * bicycle — carries kinetic energy that a centre-of-mass calculation cannot

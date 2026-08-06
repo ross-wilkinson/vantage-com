@@ -102,8 +102,16 @@ export function prepareScene(analysis: Analysis): SceneSource {
    * it needs a lateral coordinate to be drawn in the same space as the rider.
    * The measured foot's own z is the honest choice: it is where that pedal
    * actually was.
+   *
+   * Which foot that is depends on the capture. Taking `left` unconditionally
+   * was invisible on a left-side capture and wrong on a right-side one, where it
+   * hung the crank circle off the reconstructed leg. In the sagittal view `z` is
+   * depth and nothing showed; in the frontal and top views the pedal path sat on
+   * the far side of the bike, over the limb that was invented rather than the
+   * one that was filmed — which is precisely the claim this viewer exists to
+   * avoid making.
    */
-  const foot = model.left.ft;
+  const foot = measuredSide === 'left' ? model.left.ft : model.right.ft;
   const spindle: Trajectory3 = { x: bb.spindle.x, y: bb.spindle.y, z: foot.z };
 
   /*

@@ -41,7 +41,9 @@ export function ViewControls({ detents, plane, onSelect, className }: ViewContro
           </button>
         ))}
       </div>
-      <p className="mt-2 min-h-8 text-xs text-fg-subtle">
+      {/* Reserved height, so switching planes does not shove the legend below
+          it up and down the page. Three lines is the longest caption. */}
+      <p className="mt-2 min-h-12 text-xs text-fg-subtle">
         {plane ? (
           plane.reads
         ) : (

@@ -76,8 +76,8 @@ export function AnalyserPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-fg">Vantage Pose Visualizer</h1>
           <p className="mt-1 text-fg-muted">
-            Where a cyclist&rsquo;s mass sits, and what it costs to carry it — from a Retul Vantage
-            capture.
+            Riding position, centre of mass movement, and weight distribution on the bike — from a
+            Retul Vantage capture.
           </p>
         </div>
         {file && (
@@ -224,8 +224,25 @@ function Analysed({
     );
   }, [params, bike]);
 
+  /*
+   * Two columns, split by what they are for rather than by size. The left
+   * column is everything the capture says; the right column is everything you
+   * can do to it — where the camera stands, and which assumptions are in force.
+   *
+   * The split matters because it was got wrong first time. The sidebar held six
+   * cards, four of them readouts, and the sliders sat below all of them: the one
+   * part of the page a visitor has to *find* was the part furthest down it.
+   * Moving the readouts across turns the sidebar into a short control panel that
+   * is visible without scrolling, and sticks alongside the chart it changes.
+   *
+   * Collapsing the cards into accordions was the other option and was rejected.
+   * Every one of those panels carries a sentence saying what it is not — that
+   * the reconstruction is not corroboration, that segmental energy is not
+   * counted, that the wheel loads are rider-only. A viewer whose whole argument
+   * is that the caveats are not optional should not put them behind a triangle.
+   */
   return (
-    <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
       <div className="min-w-0 space-y-4">
         <Headline balance={balance.mean} cadence={model.cadence} side={travel.side} />
 
@@ -299,72 +316,77 @@ function Analysed({
             </p>
           </div>
         </div>
-      </div>
 
-      <aside className="space-y-4">
-        <Card title="View">
-          <ViewControls detents={detents} plane={orbit.plane} onSelect={orbit.goTo} />
-          <RiderLegend className="mt-3 border-t border-border pt-3 text-xs" />
-        </Card>
-
-        <Card title="Centre of mass — how far it moves">
-          <div className="flex gap-4">
-            <ComPanel
-              path={scene.comPath}
-              trail={scene.comTrail}
-              className="size-32 shrink-0 rounded-lg bg-surface-alt"
-            />
-            <dl className="min-w-0 space-y-2 text-sm">
-              <Stat label="Fore-aft range" value={`${range(balance.com2bb).toFixed(1)} mm`} />
-              <Stat
-                label="Vertical range"
-                value={`${range(analysis.centreOfMass.com.y).toFixed(1)} mm`}
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <Card title="Centre of mass — how far it moves">
+            <div className="flex gap-4">
+              <ComPanel
+                path={scene.comPath}
+                trail={scene.comTrail}
+                className="size-28 shrink-0 rounded-lg bg-surface-alt"
               />
-              <Stat
-                label="Lateral range"
-                value={`${range(analysis.centreOfMass.com.z).toFixed(1)} mm`}
-              />
-            </dl>
-          </div>
-          <p className="mt-3 text-xs text-fg-subtle">
-            Magnified — the path is a few tens of millimetres inside a rider over a metre and a half
-            tall, so at true scale it is a dot. That it is this small is the result: the legs swing
-            through half a metre and the mass barely moves.
-          </p>
-        </Card>
+              <dl className="min-w-0 space-y-2 text-sm">
+                <Stat label="Fore-aft range" value={`${range(balance.com2bb).toFixed(1)} mm`} />
+                <Stat
+                  label="Vertical range"
+                  value={`${range(analysis.centreOfMass.com.y).toFixed(1)} mm`}
+                />
+                <Stat
+                  label="Lateral range"
+                  value={`${range(analysis.centreOfMass.com.z).toFixed(1)} mm`}
+                />
+              </dl>
+            </div>
+            <p className="mt-3 text-xs text-fg-subtle">
+              Magnified: a few tens of millimetres inside a rider over a metre and a half tall. That
+              it is this small is the result — the legs swing through half a metre and the mass
+              barely moves.
+            </p>
+          </Card>
 
-        <Card title="Mechanical energy of the centre of mass">
-          <EnergyPanel energy={energy} from={stroke.from} to={stroke.to} frame={playback.frame} />
-          <p className="mt-3 text-xs text-fg-subtle">
-            One revolution, the one the playhead is in. Two rises per turn of the cranks, because
-            the rider lifts on each leg in turn. The kinetic term is tiny beside the potential one:
-            a seated rider is not throwing their mass around, they are lifting it — and the legs
-            doing the lifting move relative to the centre of mass, so their energy is not counted
-            here at all.
-          </p>
-        </Card>
+          <Card title="Mechanical energy of the centre of mass">
+            <EnergyPanel energy={energy} from={stroke.from} to={stroke.to} frame={playback.frame} />
+            <p className="mt-3 text-xs text-fg-subtle">
+              One revolution, all three on the same scale. The kinetic term is around a hundredth of
+              the potential one, so nothing meaningful cancels: the total rises and falls almost as
+              hard as the potential alone, twice per turn of the cranks. A rider is not a pendulum —
+              each of those rises is work the legs did, and most of it is not given back. Segmental
+              motion relative to the centre of mass is not counted here.
+            </p>
+          </Card>
 
-        <Card title={`Knee tracking — ${travel.side} (measured)`}>
-          <div className="flex gap-4">
-            <KneePanel travel={travel} frame={playback.frame} className="size-32 shrink-0" />
-            <dl className="min-w-0 space-y-2 text-sm">
-              <Stat label="Medio-lateral travel" value={`${travel.excursion.toFixed(0)} mm`} />
-              <Stat
-                label="Variation between strokes"
-                value={`${travel.repeatability.toFixed(0)} mm`}
-              />
-              <Stat label="Strokes overlaid" value={`${travel.cycles.length}`} />
-            </dl>
-          </div>
-          <p className="mt-3 text-xs text-fg-subtle">
-            The only panel here that is purely measured — two markers the camera saw, on the side it
-            saw them. The reconstructed knee is not shown, because it has this one&rsquo;s excursion
-            by construction and would look like corroboration.
-          </p>
-        </Card>
+          <Card title={`Knee tracking — ${travel.side} (measured)`}>
+            <div className="flex gap-4">
+              <KneePanel travel={travel} frame={playback.frame} className="size-28 shrink-0" />
+              <dl className="min-w-0 space-y-2 text-sm">
+                <Stat label="Medio-lateral travel" value={`${travel.excursion.toFixed(0)} mm`} />
+                <Stat
+                  label="Variation between strokes"
+                  value={`${travel.repeatability.toFixed(0)} mm`}
+                />
+                <Stat label="Strokes overlaid" value={`${travel.cycles.length}`} />
+              </dl>
+            </div>
+            <p className="mt-3 text-xs text-fg-subtle">
+              The only panel here that is purely measured — two markers the camera saw, on the side
+              it saw them. The reconstructed knee is not shown, because it has this one&rsquo;s
+              excursion by construction and would look like corroboration.
+            </p>
+          </Card>
+        </div>
 
         <Card title="Capture quality">
           <QualityPanel findings={findings} />
+        </Card>
+      </div>
+
+      {/* Sticky, with its own scrollbar if the viewport is short: these are the
+          controls for everything in the left column, and reaching for one should
+          never mean scrolling back up the page. */}
+      <aside className="space-y-4 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto lg:pr-1">
+        <Card title="View">
+          <ViewControls detents={detents} plane={orbit.plane} onSelect={orbit.goTo} />
+          <RiderLegend className="mt-3 border-t border-border pt-3 text-xs" />
         </Card>
 
         <Card title="Assumptions">

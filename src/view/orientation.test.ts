@@ -32,6 +32,7 @@ const TOP = 2;
 const FORWARD = { x: 1000, y: 0, z: 0 };
 const UP = { x: 0, y: -1000, z: 0 };
 const RIDERS_LEFT = { x: 0, y: 0, z: 1000 };
+const RIDERS_RIGHT = { x: 0, y: 0, z: -1000 };
 
 const cameraFor = (side: ViewSide, index: number): Camera => detentsFor(side)[index]!.camera;
 
@@ -65,19 +66,48 @@ describe('where the camera stands', () => {
     });
 
     /*
-     * The frontal detent does not follow the capture side, because the front of
-     * a bicycle is not a matter of opinion. Viewed from there the rider's left
-     * falls on the viewer's right, exactly as it does when you stand in front
-     * of a person.
+     * The frontal plane can be viewed from either side of the rider and both
+     * are honest. What must not vary is which half of the screen the measured
+     * limb is on: a fitter should not have to work out afresh in every view
+     * which leg is data and which is inference.
      */
-    it('takes the frontal view from in front, with the rider mirrored as a person is', () => {
+    it('keeps the measured side on the right of the frame in the frontal view', () => {
       const camera = cameraFor(side, FRONTAL);
-      expect(project(FORWARD, camera).depth).toBeGreaterThan(0);
-      expect(project(RIDERS_LEFT, camera).x).toBeGreaterThan(0);
+      const measured = side === 'left' ? RIDERS_LEFT : RIDERS_RIGHT;
+      const other = side === 'left' ? RIDERS_RIGHT : RIDERS_LEFT;
+      expect(project(measured, camera).x).toBeGreaterThan(project(other, camera).x);
+    });
+
+    /* A frontal view looks along the fore-aft axis, so travel has no screen
+       extent at all — that is what makes it the frontal *plane* rather than a
+       three-quarter view of one. */
+    it('looks straight along the direction of travel in the frontal view', () => {
+      expect(Math.abs(project(FORWARD, cameraFor(side, FRONTAL)).x)).toBeLessThan(1e-9);
+    });
+
+    /* The consequence of anchoring to the measured side: a left capture is seen
+       from in front, a right capture from behind. The caption says so. */
+    it('stands in front for a left capture and behind for a right one', () => {
+      const depth = project(FORWARD, cameraFor(side, FRONTAL)).depth;
+      if (side === 'left') expect(depth).toBeGreaterThan(0);
+      else expect(depth).toBeLessThan(0);
     });
 
     it('takes the top view from above', () => {
       expect(project(UP, cameraFor(side, TOP)).depth).toBeGreaterThan(0);
+    });
+
+    /*
+     * And the same anchor from overhead. Elevating from the sagittal view rolls
+     * the near side of the rider — the filmed one — down to the bottom of the
+     * frame, so that is where it stays.
+     */
+    it('keeps the measured side at the bottom of the frame in the top view', () => {
+      const camera = cameraFor(side, TOP);
+      const measured = side === 'left' ? RIDERS_LEFT : RIDERS_RIGHT;
+      const other = side === 'left' ? RIDERS_RIGHT : RIDERS_LEFT;
+      // Screen y grows downward, so "at the bottom" is the larger y.
+      expect(project(measured, camera).y).toBeGreaterThan(project(other, camera).y);
     });
 
     /*
@@ -126,6 +156,24 @@ describe.each(fixtureIndex())('$name, drawn', (entry) => {
     }
     const clockwise = area > 0;
     expect(clockwise).toBe(source.measuredSide === 'right');
+  });
+
+  /*
+   * The crank circle is the most legible thing in the picture, so it is what a
+   * reader uses to decide which leg they are looking at. Hanging it off the
+   * reconstructed foot — which is what taking the left foot unconditionally
+   * did — puts the strongest cue in the drawing on the limb that is inference.
+   * Invisible in the sagittal view, where lateral position is depth, and plainly
+   * wrong the moment the camera moves.
+   */
+  it('hangs the pedal path off the limb that was measured', () => {
+    const near = source.measuredSide === 'left' ? analysis.model.left : analysis.model.right;
+    const far = source.measuredSide === 'left' ? analysis.model.right : analysis.model.left;
+    const meanZ = (track: { z: Float64Array }) =>
+      track.z.reduce((total, value) => total + value, 0) / track.z.length;
+    expect(Math.abs(meanZ(source.spindle) - meanZ(near.ft))).toBeLessThan(
+      Math.abs(meanZ(source.spindle) - meanZ(far.ft)),
+    );
   });
 
   it('draws the rider facing the way the sagittal view claims', () => {
