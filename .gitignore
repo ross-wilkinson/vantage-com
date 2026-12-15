@@ -31,3 +31,10 @@ Desktop.ini
 
 # Reference docs
 HOWTO.md
+
+# Internal working notes: kept locally, not published
+AGENTS.md
+CLAUDE.md
+HANDOFF.md
+.github/directives/
+.claude/
